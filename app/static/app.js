@@ -386,7 +386,7 @@
 
   function appendMessage(role, message, { error = false } = {}) {
     const wrapper = makeElement("div", `message ${role === "user" ? "user-message" : "agent-message"}${error ? " error-message" : ""}`);
-    wrapper.appendChild(makeElement("span", "message-author", role === "user" ? "You · Caller" : "Ava"));
+    wrapper.appendChild(makeElement("span", "message-author", role === "user" ? "You · Caller" : "Max"));
     wrapper.appendChild(makeElement("div", "message-bubble", message));
     wrapper.appendChild(makeElement("time", "", currentTimeLabel()));
     elements.transcript.appendChild(wrapper);
@@ -396,7 +396,7 @@
 
   function appendTypingIndicator() {
     const wrapper = makeElement("div", "message agent-message typing-message");
-    wrapper.appendChild(makeElement("span", "message-author", "Ava is thinking"));
+    wrapper.appendChild(makeElement("span", "message-author", "Max is thinking"));
     const bubble = makeElement("div", "message-bubble typing-bubble");
     bubble.setAttribute("aria-label", "Agent is preparing a response");
     bubble.append(makeElement("i"), makeElement("i"), makeElement("i"));
@@ -467,7 +467,7 @@
     elements.voiceButton.classList.toggle("listening", isListening);
     elements.voiceButton.setAttribute("aria-pressed", String(isListening));
     elements.voiceButton.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
-    elements.voiceButton.title = isListening ? "Stop listening" : "Speak to Ava";
+    elements.voiceButton.title = isListening ? "Stop listening" : "Speak to Max";
     if (isListening) setVoiceStatus("Listening… speak now", "listening");
   }
 
@@ -513,7 +513,7 @@
 
     state.utterance = utterance;
     state.isSpeaking = true;
-    setVoiceStatus("Ava is speaking…", "speaking");
+    setVoiceStatus("Max is speaking…", "speaking");
 
     utterance.onend = () => {
       if (state.utterance !== utterance) return;
@@ -550,7 +550,7 @@
       return;
     }
     if (state.isSending) {
-      showToast("Ava is still preparing the previous response.");
+      showToast("Max is still preparing the previous response.");
       return;
     }
 
@@ -643,7 +643,7 @@
     elements.voiceButton.disabled = isSending || !state.recognition;
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
-      setVoiceStatus("Ava is thinking…", "thinking");
+      setVoiceStatus("Max is thinking…", "thinking");
     } else if (!state.isSpeaking && !state.isListening) {
       setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     }
@@ -708,7 +708,7 @@
     }
     stopSpeaking();
     clearElement(elements.transcript);
-    appendMessage("agent", "Hi! I’m Ava, the CallFlow AI assistant. How can I help you today?");
+    appendMessage("agent", "Hi! I’m Max. I can book a consultation, create a support ticket, check a booking, explain integrations, or connect you with a human. What would you like to do?");
     elements.sessionId.value = "";
     elements.messageInput.value = "";
     renderTurnMetadata({});

@@ -33,6 +33,24 @@ class BrowserVoiceDemoTests(unittest.TestCase):
                 self.assertIn('.voice-status[data-state="listening"]', stylesheet)
                 self.assertIn('.voice-status[data-state="speaking"]', stylesheet)
 
+    def test_guided_conversation_scenarios_exist(self) -> None:
+        for surface in SURFACES:
+            with self.subTest(surface=surface):
+                html = (surface / "index.html").read_text(encoding="utf-8")
+                self.assertIn("Create support ticket", html)
+                self.assertIn("Check booking", html)
+                self.assertIn("Explore integrations", html)
+                self.assertIn("Max · Voice concierge", html)
+                self.assertNotIn("Ava · Voice concierge", html)
+
+        demo_javascript = (ROOT / "dist" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('session.flow = "appointment"', demo_javascript)
+        self.assertIn('session.step = "appointment_confirm"', demo_javascript)
+        self.assertIn('session.flow = "support"', demo_javascript)
+        self.assertIn('session.step = "support_confirm"', demo_javascript)
+        self.assertIn('session.flow = "pricing"', demo_javascript)
+        self.assertIn('intent === "integration"', demo_javascript)
+
 
 if __name__ == "__main__":
     unittest.main()

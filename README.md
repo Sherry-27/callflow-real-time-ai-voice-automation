@@ -15,11 +15,16 @@ The Vercel website serves the static browser sandbox from `dist/`. It lets a use
 type or speak a caller request and observe intent routing, deterministic tool
 results, session memory, dashboard metrics, and a simulated warm handoff. When
 supported, the browser's speech-recognition API fills and submits the caller turn,
-and browser speech synthesis reads Ava's reply aloud. Text input always remains as
+and browser speech synthesis reads Max's reply aloud. Text input always remains as
 the fallback. The browser's speech service may process microphone audio; CallFlow
 receives only the resulting transcript and does not record or store audio. Speech
 processing availability and behavior depend on the visitor's browser. Call records
 and KPI values in this sandbox are synthetic.
+
+The sandbox includes guided multi-turn flows for consultation booking, support
+tickets, pricing discovery, booking or ticket lookup, integration questions, and
+context-preserving human handoff. Actions complete only after the caller supplies
+the required details and confirms the summary.
 
 The browser voice controls are an interview-friendly wrapper around the sandbox;
 they are not Twilio telephony and do not use Deepgram or ElevenLabs. The live phone
