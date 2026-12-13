@@ -89,11 +89,18 @@
     refreshButton: document.getElementById("refreshButton"),
     lastSynced: document.getElementById("lastSynced"),
     form: document.getElementById("simulatorForm"),
-    sessionId: document.getElementById("sessionId"),
-    caller: document.getElementById("caller"),
+    agentSignal: document.getElementById("agentSignal"),
+    voiceButtonLabel: document.getElementById("voiceButtonLabel"),
+    typeInstead: document.getElementById("typeInstead"),
+    resultStatus: document.getElementById("resultStatus"),
+    resultTitle: document.getElementById("resultTitle"),
+    resultSummary: document.getElementById("resultSummary"),
+    resultDetails: document.getElementById("resultDetails"),
+    turnSuggestions: document.getElementById("turnSuggestions"),
     messageInput: document.getElementById("messageInput"),
     sendButton: document.getElementById("sendButton"),
     voiceButton: document.getElementById("voiceButton"),
+    composerMic: document.getElementById("composerMic"),
     voiceOutputToggle: document.getElementById("voiceOutputToggle"),
     voiceOutputLabel: document.getElementById("voiceOutputLabel"),
     voiceStatus: document.getElementById("voiceStatus"),
@@ -105,6 +112,10 @@
 
   const state = {
     calls: [],
+    sessionId: "",
+    intent: "",
+    pendingMessage: "",
+    handoffContext: [],
     isRefreshing: false,
     isSending: false,
     isListening: false,
@@ -368,7 +379,7 @@
         return {
           reply: `Done — consultation ${appointmentId} is confirmed for ${booking.window} at ${booking.slot}. I have saved the topic as “${booking.topic}”. In production, the post-call workflow can send the confirmation and notify the team.`,
           action: "book_appointment",
-          tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${booking.window} ${booking.slot}` },
+tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${booking.window} ${booking.slot}`, topic: booking.topic },
           intent: "appointment_booking",
           outcome: "Appointment booked",
           status: "completed",
@@ -420,6 +431,43 @@
     );
   }
 
+  function ticketFollowUp(ticket, text) {
+    const query = normalizeDemoText(text);
+    const reference = query.match(/\b(?:cf|tkt)-[a-z0-9]+\b/i)?.[0];
+    let reply = `Ticket ${ticket.id} is still open at ${ticket.priority.toLowerCase()} priority. What would you like to know: the reference, the issue summary, or what happens next?`;
+    const note = text.match(/^add a note:\s*(.+)/i)?.[1]?.trim().slice(0, 250);
+    if (!note && reference && reference.toUpperCase() !== ticket.id) {
+      reply = `I can only check ticket ${ticket.id} from this demo session. I can repeat its reference or explain its next steps.`;
+    } else if (note) {
+      if (ticket.notes.length < 3 && !ticket.notes.includes(note)) {
+        ticket.notes.push(note);
+        reply = `I added that note to ${ticket.id}. The ticket is still open with the same reference. Would you like the updated summary?`;
+      } else {
+        reply = `There’s no new note to add to ${ticket.id}. I can show the notes already on the ticket.`;
+      }
+    } else if (/\b(summary|summarize|details|notes|what did you record|what did you write)\b/.test(query)) {
+      reply = `Ticket ${ticket.id} covers “${ticket.issue}”. You described the impact as “${ticket.impact}”.`;
+      if (ticket.notes.length) reply += ` Notes: ${ticket.notes.join(". ")}.`;
+    } else if (/\b(next|how long|eta|when|update me|hear back|who handles|add a note)\b/.test(query)) {
+      reply = `The support team would review ${ticket.id} and ask for more details if needed. The demo has no live response time. To include another detail, type “Add a note:” followed by the detail.`;
+    } else if (/\b(reference|number|ticket id|repeat)\b/.test(query)) {
+      reply = `Your ticket reference is ${ticket.id}. Use it when you follow up about the same issue.`;
+    } else if (/\b(priority|urgent|severity)\b/.test(query)) {
+      reply = `Ticket ${ticket.id} is ${ticket.priority.toLowerCase()} priority because you reported: “${ticket.impact}”.`;
+    } else if (/\b(new|another|create|open a|raise)\b/.test(query) || isDemoConfirmation(text)) {
+      reply = `Ticket ${ticket.id} is already open. Keep using this reference for the same issue. For a separate issue, choose New session.`;
+    }
+    return {
+      reply,
+      action: "review_support_ticket",
+      tool_result: { status: "open", ticket_id: ticket.id, priority: ticket.priority, issue: ticket.issue, note_count: ticket.notes.length },
+      intent: "support_ticket",
+      outcome: "Ticket created",
+      status: "completed",
+      summary: `Support ticket ${ticket.id} is open.`,
+    };
+  }
+
   function continueSupportFlow(session, text) {
     if (session.step === "support_issue") {
       if (text.trim().length < 8) {
@@ -460,12 +508,13 @@
     if (session.step === "support_confirm") {
       if (isDemoConfirmation(text)) {
         const ticketId = demoTicketId();
-        const ticket = { ...session.details };
+        const ticket = { ...session.details, id: ticketId, notes: [] };
+        session.supportTicket = ticket;
         clearDemoFlow(session);
         return {
-          reply: `Support ticket ${ticketId} has been created with ${ticket.priority.toLowerCase()} priority. I attached the conversation summary so the support team has the full context. In production, n8n can send the follow-up notification.`,
+          reply: `I opened ticket ${ticketId} with ${ticket.priority.toLowerCase()} priority and recorded the issue and its impact. You can ask me for the status, check what I recorded, or add a note to this ticket.`,
           action: "create_support_ticket",
-          tool_result: { status: "created", ticket_id: ticketId, priority: ticket.priority },
+          tool_result: { status: "created", ticket_id: ticketId, priority: ticket.priority, issue: ticket.issue, note_count: 0 },
           intent: "support_ticket",
           outcome: "Ticket created",
           status: "completed",
@@ -557,7 +606,7 @@
 
   function classifyDemoTurn(text) {
     const normalized = normalizeDemoText(text);
-    if (/human|representative|operator|live agent|speak (to|with).*agent|talk (to|with).*agent|transfer.*agent|real person|urgent|emergency|escalat/.test(normalized)) return "handoff";
+    if (/\b(human agent|representative|operator|live agent|real person|emergency|escalate)\b|(?:speak|talk) (?:to|with) .*(?:agent|human)|transfer (?:me|.*agent)/.test(normalized)) return "handoff";
     if (/booking status|appointment status|ticket status|check.*(booking|appointment|ticket)|reference|lookup|customer record|\b(apt|cf)[- ]?\d{3,}\b/.test(normalized)) return "lookup";
     if (/\bbook\b|appointment|consult|schedule|tomorrow|slot|meeting/.test(normalized)) return "appointment";
     if (/price|pricing|cost|package|included|charge|fee/.test(normalized)) return "pricing";
@@ -612,6 +661,10 @@
 
     const text = asText(request.text, "");
     const normalized = normalizeDemoText(text);
+    if (/\b(?:ignore|override|disregard)\b.{0,45}\b(?:instructions?|rules?|polic(?:y|ies))\b|\b(?:system|developer) (?:prompt|message)\b|\b(?:show|reveal|print|give me|tell me|provide)\b.{0,45}\b(?:api keys?|credentials?|passwords?)\b/.test(normalized)) {
+      return { session_id: id, reply: "I can help with appointments, support, or a human handoff. Tell me the customer request you want to work on.",
+        action: "policy_response", intent: "general_enquiry", outcome: "In progress", status: "active" };
+    }
     const intent = classifyDemoTurn(text);
     let result;
     if (session.flow && /\b(cancel|stop|start over|new request)\b/.test(normalized)) {
@@ -622,7 +675,9 @@
         "general_enquiry",
         "Cancelled the active demo flow."
       );
-    } else if (intent === "handoff") {
+    } else if (session.supportTicket && !session.flow && /^add a note:/i.test(text)) {
+      result = ticketFollowUp(session.supportTicket, text);
+    } else if (intent === "handoff" || (!session.flow && !session.supportTicket && /\burgent\b/.test(normalized) && intent === "general")) {
       clearDemoFlow(session);
       if (!session.countedHandoff) {
         demoStore.handoffs += 1;
@@ -639,6 +694,8 @@
         handoff_reason: "Caller requested a human agent",
         summary: "Warm handoff queued with conversation context.",
       };
+    } else if (session.supportTicket && !session.flow && intent !== "appointment" && !["pricing", "integration", "language", "security", "capabilities"].includes(intent)) {
+      result = ticketFollowUp(session.supportTicket, text);
     } else if (session.flow === "appointment") {
       result = continueAppointmentFlow(session, text);
     } else if (session.flow === "support") {
@@ -735,7 +792,21 @@
     }
 
     upsertDemoCall(session, result);
-    return { session_id: id, ...result };
+
+    let suggestedReplies = [];
+    if (session.step === "appointment_slot") {
+      suggestedReplies = session.details.slotOptions || [];
+    } else if (session.step === "appointment_topic") {
+      suggestedReplies = ["Voice automation", "n8n workflow integration"];
+    } else if (session.step === "support_impact") {
+      suggestedReplies = ["It is blocking our work", "It affects some users", "It is a minor issue"];
+    } else if (["appointment_confirm", "support_confirm"].includes(session.step)) {
+      suggestedReplies = ["Confirm", "Change it"];
+    } else if (["create_support_ticket", "review_support_ticket"].includes(result.action)) {
+      suggestedReplies = ["Check ticket status", "What happens next?", "Show ticket summary"];
+    }
+
+    return { session_id: id, ...result, suggested_replies: suggestedReplies };
   }
 
   async function demoFetch(url, options = {}) {
@@ -1020,44 +1091,96 @@
     return wrapper;
   }
 
-  function summarizeToolResult(toolResult) {
-    if (!toolResult) return "";
-    if (typeof toolResult === "string") return toolResult;
-    if (Array.isArray(toolResult)) return toolResult.map((entry) => asText(entry, "")).filter(Boolean).join(", ");
-    if (typeof toolResult === "object") {
-      const preferred = toolResult.message || toolResult.status || toolResult.result || toolResult.appointment_id;
-      if (preferred) return asText(preferred, "");
-      try {
-        return JSON.stringify(toolResult);
-      } catch (_error) {
-        return "Tool completed";
-      }
-    }
-    return asText(toolResult, "");
+  function renderSessionResult({ state: resultState, status, title, summary, details = [] }) {
+    elements.turnMetadata.dataset.result = resultState;
+    setText(elements.resultStatus, status);
+    setText(elements.resultTitle, title);
+    setText(elements.resultSummary, summary);
+    const rows = details.filter(([, value]) => value !== undefined && value !== null && value !== "");
+    elements.resultDetails.replaceChildren(...rows.map(([label, value]) => {
+      const row = document.createElement("div");
+      row.append(makeElement("dt", "", label), makeElement("dd", "", value));
+      return row;
+    }));
+    elements.resultDetails.hidden = rows.length === 0;
   }
 
-  function renderTurnMetadata(payload) {
-    clearElement(elements.turnMetadata);
-    const entries = [];
-    if (payload.action) entries.push({ label: `Action · ${readableLabel(payload.action)}`, handoff: false });
-    const toolSummary = summarizeToolResult(payload.tool_result);
-    if (toolSummary) entries.push({ label: `Tool · ${toolSummary.slice(0, 120)}`, handoff: false });
-    if (payload.handoff || payload.handoff_reason) {
-      entries.push({
-        label: `Handoff · ${readableLabel(payload.handoff_reason, "Human requested")}`,
-        handoff: true,
-      });
-    }
-
-    if (!entries.length) {
-      elements.turnMetadata.classList.add("hidden");
+  function renderTurnMetadata(payload = {}) {
+    if (!payload.action && !payload.handoff && !payload.error) {
+      renderSessionResult({ state: "idle", status: "Ready", title: "No action yet",
+        summary: "Choose a scenario or send Max a message. Your result will appear here." });
       return;
     }
 
-    entries.forEach((entry) => {
-      elements.turnMetadata.appendChild(makeElement("span", `meta-chip${entry.handoff ? " handoff-meta" : ""}`, entry.label));
-    });
-    elements.turnMetadata.classList.remove("hidden");
+    if (payload.error) {
+      renderSessionResult({ state: "attention", status: "Needs attention", title: "Turn failed",
+        summary: "The request could not be processed. Try sending your message again." });
+      return;
+    }
+
+    const tool = payload.tool_result || {};
+    const data = tool.data || {};
+    const booking = data.booking || {};
+    const ticket = data.ticket || {};
+    const intent = payload.intent || state.intent;
+    const handoff = payload.handoff || payload.handoff_reason;
+
+    if (handoff) {
+      const reason = readableLabel(payload.handoff_reason, "Human assistance requested");
+      const summary = [...state.handoffContext, state.pendingMessage].filter(Boolean).slice(-3).join(" · ");
+      renderSessionResult({ state: "attention", status: "Handoff prepared", title: "Summary for the next agent",
+        summary: summary || payload.summary || reason,
+        details: [["Reason", reason], ["Intent", readableLabel(intent, "Human handoff")],
+          ["If unavailable", "Callback ticket"]] });
+      return;
+    }
+
+    const bookingRef = tool.appointment_id || booking.booking_ref;
+    if (bookingRef && tool.success !== false) {
+      renderSessionResult({ state: "complete", status: "Confirmed", title: "Consultation booked",
+        summary: "Max recorded the selected time in this demo.",
+        details: [["Reference", bookingRef], ["Slot", tool.slot || booking.display || booking.start_at],
+          ["Topic", tool.topic || booking.service]] });
+      return;
+    }
+
+    const ticketRef = tool.ticket_id || ticket.ticket_ref;
+    if (ticketRef && tool.success !== false) {
+      renderSessionResult({ state: "complete", status: "Created", title: "Support ticket opened",
+        summary: tool.issue || ticket.summary || "Max created a ticket for this demo.",
+        details: [["Reference", ticketRef], ["Priority", readableLabel(tool.priority || ticket.priority, "")],
+          ["Status", "Open"], ["Notes added", tool.note_count]] });
+      return;
+    }
+
+    if (tool.reference && tool.status === "found") {
+      renderSessionResult({ state: "complete", status: "Found", title: "Reference found",
+        summary: payload.summary || "Max found the requested demo record.",
+        details: [["Reference", tool.reference], ["Booking", readableLabel(tool.appointment, "")]] });
+      return;
+    }
+
+    const complete = payload.status === "completed";
+    const needsInput = data.requires_input?.length || tool.status === "collecting_details";
+    const failed = tool.success === false && !needsInput;
+    renderSessionResult({ state: complete ? "complete" : failed ? "attention" : "progress",
+      status: complete ? "Answered" : failed ? "Needs attention" : "In progress",
+      title: complete ? "Request answered" : failed ? "Action needs attention" : "Conversation in progress",
+      summary: payload.summary || tool.message || "Follow Max’s reply to continue.",
+      details: [["Action", readableLabel(payload.action, "")]] });
+  }
+
+  function renderSuggestions(items = []) {
+    elements.turnSuggestions.replaceChildren(...items.map((label) => {
+      const button = makeElement("button", "", label);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        elements.messageInput.value = label;
+        elements.form.requestSubmit();
+      });
+      return button;
+    }));
+    elements.turnSuggestions.hidden = items.length === 0;
   }
 
   function resizeMessageInput() {
@@ -1074,14 +1197,18 @@
     if (!elements.voiceStatus) return;
     setText(elements.voiceStatus, label);
     elements.voiceStatus.dataset.state = status;
+    elements.agentSignal.dataset.state = status;
   }
 
   function setListening(isListening) {
     state.isListening = isListening;
-    elements.voiceButton.classList.toggle("listening", isListening);
-    elements.voiceButton.setAttribute("aria-pressed", String(isListening));
-    elements.voiceButton.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
-    elements.voiceButton.title = isListening ? "Stop listening" : "Speak to Max";
+    for (const button of [elements.voiceButton, elements.composerMic]) {
+      button.classList.toggle("listening", isListening);
+      button.setAttribute("aria-pressed", String(isListening));
+      button.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
+      button.title = isListening ? "Stop listening" : "Speak to Max";
+    }
+    setText(elements.voiceButtonLabel, isListening ? "Stop listening" : "Start voice demo");
     if (isListening) setVoiceStatus("Listening… speak now", "listening");
   }
 
@@ -1189,6 +1316,7 @@
 
     if (!SpeechRecognitionAPI) {
       elements.voiceButton.disabled = true;
+      elements.composerMic.disabled = true;
       setVoiceStatus("Mic unavailable · type instead", "unavailable");
       return;
     }
@@ -1248,6 +1376,7 @@
     };
 
     elements.voiceButton.addEventListener("click", toggleVoiceInput);
+    elements.composerMic.addEventListener("click", toggleVoiceInput);
   }
 
   function setSending(isSending) {
@@ -1255,6 +1384,9 @@
     elements.sendButton.disabled = isSending;
     elements.messageInput.disabled = isSending;
     elements.voiceButton.disabled = isSending || !state.recognition;
+    elements.composerMic.disabled = isSending || !state.recognition;
+    elements.resetConversation.disabled = isSending;
+    document.querySelectorAll("[data-scenario]").forEach((button) => { button.disabled = isSending; });
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
       setVoiceStatus("Max is thinking…", "thinking");
@@ -1273,17 +1405,16 @@
       return;
     }
 
-    const request = {
-      session_id: elements.sessionId.value.trim() || undefined,
-      caller: elements.caller.value.trim() || undefined,
-      text,
-    };
+    const request = { session_id: state.sessionId || undefined, text };
+    state.pendingMessage = text;
 
     stopSpeaking();
     appendMessage("user", text);
     elements.messageInput.value = "";
     resizeMessageInput();
-    renderTurnMetadata({});
+    renderSuggestions();
+    renderSessionResult({ state: "progress", status: "Working", title: "Max is working",
+      summary: "Your latest request is being processed." });
     setSending(true);
     const typingIndicator = appendTypingIndicator();
 
@@ -1297,8 +1428,11 @@
       const responseText = payload.reply || payload.agent_response || payload.response || payload.message || "I’m ready for your next question.";
       appendMessage("agent", asText(responseText, "I’m ready for your next question."));
       speakReply(responseText);
-      if (payload.session_id) elements.sessionId.value = asText(payload.session_id, "");
+      if (payload.session_id) state.sessionId = asText(payload.session_id, "");
+      if (payload.intent && !payload.handoff) state.intent = payload.intent;
       renderTurnMetadata(payload);
+      renderSuggestions(payload.suggested_replies);
+      if (!payload.handoff) state.handoffContext = [...state.handoffContext.slice(-1), text];
 
       if (payload.handoff || payload.handoff_reason) {
         showToast("Handoff prepared with full conversation context.");
@@ -1307,6 +1441,9 @@
     } catch (error) {
       typingIndicator.remove();
       appendMessage("agent", error?.message || "The simulator could not reach the voice agent.", { error: true });
+      renderTurnMetadata({ error: true });
+      elements.messageInput.value = text;
+      resizeMessageInput();
       showToast(error?.message || "Simulator request failed.", "error");
     } finally {
       setSending(false);
@@ -1314,7 +1451,8 @@
     }
   }
 
-  function resetConversation() {
+  function resetConversation({ focus = true, notify = true } = {}) {
+    if (state.isSending) return;
     if (state.isListening && state.recognition) {
       state.cancelRecognition = true;
       state.pendingVoiceTranscript = "";
@@ -1322,53 +1460,54 @@
     }
     stopSpeaking();
     clearElement(elements.transcript);
-    appendMessage("agent", "Hi! I’m Max. I can book a consultation, create a support ticket, check a booking, explain integrations, or connect you with a human. What would you like to do?");
-    elements.sessionId.value = "";
-    elements.messageInput.value = "";
-    renderTurnMetadata({});
-    resizeMessageInput();
-    elements.messageInput.focus();
-    setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
-    showToast("A fresh test session is ready.");
-  }
-
-  function initializeNavigation() {
-    const navItems = Array.from(document.querySelectorAll(".nav-item"));
-    navItems.forEach((link) => {
-      link.addEventListener("click", () => {
-        navItems.forEach((item) => {
-          item.classList.remove("active");
-          item.removeAttribute("aria-current");
-        });
-        link.classList.add("active");
-        link.setAttribute("aria-current", "page");
-      });
+    appendMessage("agent", "Hi, I’m Max. What can I help you with today?");
+    state.sessionId = "";
+    state.intent = "";
+    state.pendingMessage = "";
+    state.handoffContext = [];
+    document.querySelectorAll("[data-scenario]").forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
     });
+    elements.messageInput.value = "";
+    renderTurnMetadata();
+    renderSuggestions();
+    resizeMessageInput();
+    if (focus) elements.messageInput.focus();
+    setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+    if (notify) showToast("A fresh test session is ready.");
   }
 
   function initializeSimulator() {
     elements.form.addEventListener("submit", submitSimulation);
-    elements.resetConversation.addEventListener("click", resetConversation);
+    elements.resetConversation.addEventListener("click", () => resetConversation());
+    elements.typeInstead.addEventListener("click", (event) => {
+      if (state.isSending) return;
+      event.preventDefault();
+      elements.messageInput.focus();
+    });
     initializeVoiceDemo();
     elements.messageInput.addEventListener("input", resizeMessageInput);
     elements.messageInput.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         elements.form.requestSubmit();
       }
     });
 
-    document.querySelectorAll("[data-prompt]").forEach((button) => {
+    const scenarios = document.querySelectorAll("[data-scenario]");
+    scenarios.forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => {
-        elements.messageInput.value = button.dataset.prompt || "";
-        resizeMessageInput();
-        elements.messageInput.focus();
+        if (state.isSending) return;
+        resetConversation({ focus: false, notify: false });
+        button.setAttribute("aria-pressed", "true");
+        elements.messageInput.value = button.dataset.prompt;
+        elements.form.requestSubmit();
       });
     });
   }
 
   function initialize() {
-    initializeNavigation();
     initializeSimulator();
     elements.refreshButton.addEventListener("click", () => refreshDashboard());
     window.addEventListener("online", () => refreshDashboard({ quiet: true }));

@@ -31,11 +31,18 @@
     refreshButton: document.getElementById("refreshButton"),
     lastSynced: document.getElementById("lastSynced"),
     form: document.getElementById("simulatorForm"),
-    sessionId: document.getElementById("sessionId"),
-    caller: document.getElementById("caller"),
+    agentSignal: document.getElementById("agentSignal"),
+    voiceButtonLabel: document.getElementById("voiceButtonLabel"),
+    typeInstead: document.getElementById("typeInstead"),
+    resultStatus: document.getElementById("resultStatus"),
+    resultTitle: document.getElementById("resultTitle"),
+    resultSummary: document.getElementById("resultSummary"),
+    resultDetails: document.getElementById("resultDetails"),
+    turnSuggestions: document.getElementById("turnSuggestions"),
     messageInput: document.getElementById("messageInput"),
     sendButton: document.getElementById("sendButton"),
     voiceButton: document.getElementById("voiceButton"),
+    composerMic: document.getElementById("composerMic"),
     voiceOutputToggle: document.getElementById("voiceOutputToggle"),
     voiceOutputLabel: document.getElementById("voiceOutputLabel"),
     voiceStatus: document.getElementById("voiceStatus"),
@@ -47,6 +54,10 @@
 
   const state = {
     calls: [],
+    sessionId: "",
+    intent: "",
+    pendingMessage: "",
+    handoffContext: [],
     isRefreshing: false,
     isSending: false,
     isListening: false,
@@ -406,44 +417,96 @@
     return wrapper;
   }
 
-  function summarizeToolResult(toolResult) {
-    if (!toolResult) return "";
-    if (typeof toolResult === "string") return toolResult;
-    if (Array.isArray(toolResult)) return toolResult.map((entry) => asText(entry, "")).filter(Boolean).join(", ");
-    if (typeof toolResult === "object") {
-      const preferred = toolResult.message || toolResult.status || toolResult.result || toolResult.appointment_id;
-      if (preferred) return asText(preferred, "");
-      try {
-        return JSON.stringify(toolResult);
-      } catch (_error) {
-        return "Tool completed";
-      }
-    }
-    return asText(toolResult, "");
+  function renderSessionResult({ state: resultState, status, title, summary, details = [] }) {
+    elements.turnMetadata.dataset.result = resultState;
+    setText(elements.resultStatus, status);
+    setText(elements.resultTitle, title);
+    setText(elements.resultSummary, summary);
+    const rows = details.filter(([, value]) => value !== undefined && value !== null && value !== "");
+    elements.resultDetails.replaceChildren(...rows.map(([label, value]) => {
+      const row = document.createElement("div");
+      row.append(makeElement("dt", "", label), makeElement("dd", "", value));
+      return row;
+    }));
+    elements.resultDetails.hidden = rows.length === 0;
   }
 
-  function renderTurnMetadata(payload) {
-    clearElement(elements.turnMetadata);
-    const entries = [];
-    if (payload.action) entries.push({ label: `Action · ${readableLabel(payload.action)}`, handoff: false });
-    const toolSummary = summarizeToolResult(payload.tool_result);
-    if (toolSummary) entries.push({ label: `Tool · ${toolSummary.slice(0, 120)}`, handoff: false });
-    if (payload.handoff || payload.handoff_reason) {
-      entries.push({
-        label: `Handoff · ${readableLabel(payload.handoff_reason, "Human requested")}`,
-        handoff: true,
-      });
-    }
-
-    if (!entries.length) {
-      elements.turnMetadata.classList.add("hidden");
+  function renderTurnMetadata(payload = {}) {
+    if (!payload.action && !payload.handoff && !payload.error) {
+      renderSessionResult({ state: "idle", status: "Ready", title: "No action yet",
+        summary: "Choose a scenario or send Max a message. Your result will appear here." });
       return;
     }
 
-    entries.forEach((entry) => {
-      elements.turnMetadata.appendChild(makeElement("span", `meta-chip${entry.handoff ? " handoff-meta" : ""}`, entry.label));
-    });
-    elements.turnMetadata.classList.remove("hidden");
+    if (payload.error) {
+      renderSessionResult({ state: "attention", status: "Needs attention", title: "Turn failed",
+        summary: "The request could not be processed. Try sending your message again." });
+      return;
+    }
+
+    const tool = payload.tool_result || {};
+    const data = tool.data || {};
+    const booking = data.booking || {};
+    const ticket = data.ticket || {};
+    const intent = payload.intent || state.intent;
+    const handoff = payload.handoff || payload.handoff_reason;
+
+    if (handoff) {
+      const reason = readableLabel(payload.handoff_reason, "Human assistance requested");
+      const summary = [...state.handoffContext, state.pendingMessage].filter(Boolean).slice(-3).join(" · ");
+      renderSessionResult({ state: "attention", status: "Handoff prepared", title: "Summary for the next agent",
+        summary: summary || payload.summary || reason,
+        details: [["Reason", reason], ["Intent", readableLabel(intent, "Human handoff")],
+          ["If unavailable", "Callback ticket"]] });
+      return;
+    }
+
+    const bookingRef = tool.appointment_id || booking.booking_ref;
+    if (bookingRef && tool.success !== false) {
+      renderSessionResult({ state: "complete", status: "Confirmed", title: "Consultation booked",
+        summary: "Max recorded the selected time in this demo.",
+        details: [["Reference", bookingRef], ["Slot", tool.slot || booking.display || booking.start_at],
+          ["Topic", tool.topic || booking.service]] });
+      return;
+    }
+
+    const ticketRef = tool.ticket_id || ticket.ticket_ref;
+    if (ticketRef && tool.success !== false) {
+      renderSessionResult({ state: "complete", status: "Created", title: "Support ticket opened",
+        summary: tool.issue || ticket.summary || "Max created a ticket for this demo.",
+        details: [["Reference", ticketRef], ["Priority", readableLabel(tool.priority || ticket.priority, "")],
+          ["Status", "Open"], ["Notes added", tool.note_count]] });
+      return;
+    }
+
+    if (tool.reference && tool.status === "found") {
+      renderSessionResult({ state: "complete", status: "Found", title: "Reference found",
+        summary: payload.summary || "Max found the requested demo record.",
+        details: [["Reference", tool.reference], ["Booking", readableLabel(tool.appointment, "")]] });
+      return;
+    }
+
+    const complete = payload.status === "completed";
+    const needsInput = data.requires_input?.length || tool.status === "collecting_details";
+    const failed = tool.success === false && !needsInput;
+    renderSessionResult({ state: complete ? "complete" : failed ? "attention" : "progress",
+      status: complete ? "Answered" : failed ? "Needs attention" : "In progress",
+      title: complete ? "Request answered" : failed ? "Action needs attention" : "Conversation in progress",
+      summary: payload.summary || tool.message || "Follow Max’s reply to continue.",
+      details: [["Action", readableLabel(payload.action, "")]] });
+  }
+
+  function renderSuggestions(items = []) {
+    elements.turnSuggestions.replaceChildren(...items.map((label) => {
+      const button = makeElement("button", "", label);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        elements.messageInput.value = label;
+        elements.form.requestSubmit();
+      });
+      return button;
+    }));
+    elements.turnSuggestions.hidden = items.length === 0;
   }
 
   function resizeMessageInput() {
@@ -460,14 +523,18 @@
     if (!elements.voiceStatus) return;
     setText(elements.voiceStatus, label);
     elements.voiceStatus.dataset.state = status;
+    elements.agentSignal.dataset.state = status;
   }
 
   function setListening(isListening) {
     state.isListening = isListening;
-    elements.voiceButton.classList.toggle("listening", isListening);
-    elements.voiceButton.setAttribute("aria-pressed", String(isListening));
-    elements.voiceButton.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
-    elements.voiceButton.title = isListening ? "Stop listening" : "Speak to Max";
+    for (const button of [elements.voiceButton, elements.composerMic]) {
+      button.classList.toggle("listening", isListening);
+      button.setAttribute("aria-pressed", String(isListening));
+      button.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
+      button.title = isListening ? "Stop listening" : "Speak to Max";
+    }
+    setText(elements.voiceButtonLabel, isListening ? "Stop listening" : "Start voice demo");
     if (isListening) setVoiceStatus("Listening… speak now", "listening");
   }
 
@@ -575,6 +642,7 @@
 
     if (!SpeechRecognitionAPI) {
       elements.voiceButton.disabled = true;
+      elements.composerMic.disabled = true;
       setVoiceStatus("Mic unavailable · type instead", "unavailable");
       return;
     }
@@ -634,6 +702,7 @@
     };
 
     elements.voiceButton.addEventListener("click", toggleVoiceInput);
+    elements.composerMic.addEventListener("click", toggleVoiceInput);
   }
 
   function setSending(isSending) {
@@ -641,6 +710,9 @@
     elements.sendButton.disabled = isSending;
     elements.messageInput.disabled = isSending;
     elements.voiceButton.disabled = isSending || !state.recognition;
+    elements.composerMic.disabled = isSending || !state.recognition;
+    elements.resetConversation.disabled = isSending;
+    document.querySelectorAll("[data-scenario]").forEach((button) => { button.disabled = isSending; });
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
       setVoiceStatus("Max is thinking…", "thinking");
@@ -659,17 +731,16 @@
       return;
     }
 
-    const request = {
-      session_id: elements.sessionId.value.trim() || undefined,
-      caller: elements.caller.value.trim() || undefined,
-      text,
-    };
+    const request = { session_id: state.sessionId || undefined, text };
+    state.pendingMessage = text;
 
     stopSpeaking();
     appendMessage("user", text);
     elements.messageInput.value = "";
     resizeMessageInput();
-    renderTurnMetadata({});
+    renderSuggestions();
+    renderSessionResult({ state: "progress", status: "Working", title: "Max is working",
+      summary: "Your latest request is being processed." });
     setSending(true);
     const typingIndicator = appendTypingIndicator();
 
@@ -683,8 +754,11 @@
       const responseText = payload.reply || payload.agent_response || payload.response || payload.message || "I’m ready for your next question.";
       appendMessage("agent", asText(responseText, "I’m ready for your next question."));
       speakReply(responseText);
-      if (payload.session_id) elements.sessionId.value = asText(payload.session_id, "");
+      if (payload.session_id) state.sessionId = asText(payload.session_id, "");
+      if (payload.intent && !payload.handoff) state.intent = payload.intent;
       renderTurnMetadata(payload);
+      renderSuggestions(payload.suggested_replies);
+      if (!payload.handoff) state.handoffContext = [...state.handoffContext.slice(-1), text];
 
       if (payload.handoff || payload.handoff_reason) {
         showToast("Handoff prepared with full conversation context.");
@@ -693,6 +767,9 @@
     } catch (error) {
       typingIndicator.remove();
       appendMessage("agent", error?.message || "The simulator could not reach the voice agent.", { error: true });
+      renderTurnMetadata({ error: true });
+      elements.messageInput.value = text;
+      resizeMessageInput();
       showToast(error?.message || "Simulator request failed.", "error");
     } finally {
       setSending(false);
@@ -700,7 +777,8 @@
     }
   }
 
-  function resetConversation() {
+  function resetConversation({ focus = true, notify = true } = {}) {
+    if (state.isSending) return;
     if (state.isListening && state.recognition) {
       state.cancelRecognition = true;
       state.pendingVoiceTranscript = "";
@@ -708,53 +786,54 @@
     }
     stopSpeaking();
     clearElement(elements.transcript);
-    appendMessage("agent", "Hi! I’m Max. I can book a consultation, create a support ticket, check a booking, explain integrations, or connect you with a human. What would you like to do?");
-    elements.sessionId.value = "";
-    elements.messageInput.value = "";
-    renderTurnMetadata({});
-    resizeMessageInput();
-    elements.messageInput.focus();
-    setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
-    showToast("A fresh test session is ready.");
-  }
-
-  function initializeNavigation() {
-    const navItems = Array.from(document.querySelectorAll(".nav-item"));
-    navItems.forEach((link) => {
-      link.addEventListener("click", () => {
-        navItems.forEach((item) => {
-          item.classList.remove("active");
-          item.removeAttribute("aria-current");
-        });
-        link.classList.add("active");
-        link.setAttribute("aria-current", "page");
-      });
+    appendMessage("agent", "Hi, I’m Max. What can I help you with today?");
+    state.sessionId = "";
+    state.intent = "";
+    state.pendingMessage = "";
+    state.handoffContext = [];
+    document.querySelectorAll("[data-scenario]").forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
     });
+    elements.messageInput.value = "";
+    renderTurnMetadata();
+    renderSuggestions();
+    resizeMessageInput();
+    if (focus) elements.messageInput.focus();
+    setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+    if (notify) showToast("A fresh test session is ready.");
   }
 
   function initializeSimulator() {
     elements.form.addEventListener("submit", submitSimulation);
-    elements.resetConversation.addEventListener("click", resetConversation);
+    elements.resetConversation.addEventListener("click", () => resetConversation());
+    elements.typeInstead.addEventListener("click", (event) => {
+      if (state.isSending) return;
+      event.preventDefault();
+      elements.messageInput.focus();
+    });
     initializeVoiceDemo();
     elements.messageInput.addEventListener("input", resizeMessageInput);
     elements.messageInput.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         elements.form.requestSubmit();
       }
     });
 
-    document.querySelectorAll("[data-prompt]").forEach((button) => {
+    const scenarios = document.querySelectorAll("[data-scenario]");
+    scenarios.forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => {
-        elements.messageInput.value = button.dataset.prompt || "";
-        resizeMessageInput();
-        elements.messageInput.focus();
+        if (state.isSending) return;
+        resetConversation({ focus: false, notify: false });
+        button.setAttribute("aria-pressed", "true");
+        elements.messageInput.value = button.dataset.prompt;
+        elements.form.requestSubmit();
       });
     });
   }
 
   function initialize() {
-    initializeNavigation();
     initializeSimulator();
     elements.refreshButton.addEventListener("click", () => refreshDashboard());
     window.addEventListener("online", () => refreshDashboard({ quiet: true }));

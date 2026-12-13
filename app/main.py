@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -88,7 +89,6 @@ def _approved_reply(action: Action, result: ToolResult | None) -> str:
 
 
 async def _reply_tokens(
-    session: LiveSession,
     approved_reply: str,
     *,
     naturalize: bool = True,
@@ -101,22 +101,105 @@ async def _reply_tokens(
         "The business rules approved this exact response. Convey it naturally and briefly, "
         f"without adding facts: {approved_reply}"
     )
-    async for token in groq.tokens(session.messages, context, fallback_text=approved_reply):
+    # Only the approved generic reply goes to the model. No caller text or tool output.
+    async for token in groq.tokens(
+        [{"role": "user", "content": "Read the approved reply naturally."}],
+        context,
+        fallback_text=approved_reply,
+    ):
         yield token
+
+
+def _can_naturalize(action: Action) -> bool:
+    return action.reason in {"greeting", "clarification_needed", "empty_or_inaudible_input"}
 
 
 async def _persist_turn(session_id: str, role: str, text: str, event_id: str | None = None) -> None:
     await asyncio.to_thread(store.add_turn, session_id, role, text, event_id=event_id)
 
 
+def _ticket_follow_up(ticket: dict, text: str) -> tuple[Action, ToolResult | None]:
+    reference = ticket["ticket_ref"]
+    priority = ticket["priority"]
+    requested = re.search(r"\b(?:tkt|cf)-[a-z0-9]+\b", text, flags=re.IGNORECASE)
+    if requested and requested[0].upper() != reference:
+        return Action(
+            ActionKind.RESPOND, "ticket_unavailable",
+            reply="I can only discuss the ticket from this session.",
+        ), None
+    if re.search(r"\b(summary|summarize|details|what did you record)\b", text):
+        reply = f"Ticket {reference} records this issue: {ticket['summary']}"
+    elif re.search(r"\b(next|when|eta|how long|hear back|who handles)\b", text):
+        reply = f"Support can review ticket {reference}. I don't have an estimated response time."
+    elif re.search(r"\b(reference|number|ticket id|repeat)\b", text):
+        reply = f"Your support ticket reference is {reference}."
+    elif re.search(r"\b(priority|severity|urgent)\b", text):
+        reply = f"Ticket {reference} has {priority} priority."
+    elif re.search(r"\b(create|open a|another|confirm)\b", text):
+        reply = f"Ticket {reference} is already open. Use that reference for this issue."
+    else:
+        reply = f"Ticket {reference} is open with {priority} priority. You can ask for its details or next steps."
+    action = Action(ActionKind.RESPOND, "ticket_follow_up", reply=reply)
+    return action, ToolResult(True, "review_support_ticket", reply, {"ticket": ticket})
+
+
+async def _prepare_support_action(
+    session: LiveSession, action: Action, text: str
+) -> tuple[Action, ToolResult | None]:
+    if action.reason == "policy_boundary" or action.kind in {ActionKind.TRANSFER_HUMAN, ActionKind.END_CALL}:
+        return action, None
+    query = text.casefold().strip().rstrip(".!?")
+    confirms = query in {"yes", "yes please", "confirm", "go ahead", "create it", "create the ticket"}
+    pending = session.pending_fields.get("ticket_summary")
+    may_follow_up = action.kind in {ActionKind.RESPOND, ActionKind.CREATE_TICKET}
+    if not may_follow_up:
+        return action, None
+    if action.kind == ActionKind.CREATE_TICKET or pending is not None or session.pending_fields.get("has_support_ticket") or (
+        action.reason == "clarification_needed" and re.search(r"\b(ticket|status|reference|priority)\b", query)
+    ) or confirms:
+        tickets = await asyncio.to_thread(store.list_tickets, session.session_id)
+        existing = next((ticket for ticket in tickets if ticket["category"] == "support"), None)
+        if existing:
+            session.pending_fields["has_support_ticket"] = "true"
+            return _ticket_follow_up(existing, query)
+    if pending and confirms:
+        return Action(
+            ActionKind.CREATE_TICKET, "support_ticket_confirmed",
+            {"summary": pending, "category": "support", "priority": "normal",
+             "idempotency_key": "support-ticket-v1"},
+        ), None
+    if pending is not None and query in {"no", "cancel", "not now"}:
+        session.pending_fields.pop("ticket_summary", None)
+        return Action(ActionKind.RESPOND, "ticket_cancelled", reply="Okay, I cancelled the draft ticket."), None
+    if action.kind == ActionKind.CREATE_TICKET:
+        summary = action.args["summary"]
+        if re.fullmatch(r"(?:please )?(?:create|open|raise) (?:a )?(?:support )?ticket", query):
+            session.pending_fields["ticket_summary"] = ""
+            return Action(ActionKind.RESPOND, "ticket_collecting", reply="Please describe the issue for the support ticket."), None
+    elif pending is not None and action.reason == "clarification_needed":
+        if confirms:
+            return Action(ActionKind.RESPOND, "ticket_collecting", reply="Please describe the issue before confirming the ticket."), None
+        summary = text.strip()[:1000]
+    else:
+        return action, None
+    session.pending_fields["ticket_summary"] = summary
+    session.intent = ActionKind.CREATE_TICKET
+    return Action(ActionKind.RESPOND, "ticket_confirmation",
+                  reply=f"I’ll record this issue: {summary} Say confirm to create the ticket, or cancel."), None
+
+
 async def _prepare_turn(session: LiveSession, text: str) -> tuple[Action, ToolResult | None, str]:
     session.add("user", text)
     await _persist_turn(session.session_id, "user", text)
     action = decide_action(text, _conversation_state(session))
-    session.intent = action.kind
-    result: ToolResult | None = None
-    if action.kind not in {ActionKind.RESPOND, ActionKind.END_CALL}:
+    action, result = await _prepare_support_action(session, action, text)
+    if action.kind != ActionKind.RESPOND:
+        session.intent = action.kind
+    if result is None and action.kind not in {ActionKind.RESPOND, ActionKind.END_CALL}:
         result = await asyncio.to_thread(tool_registry.execute, action, session.session_id)
+    if action.kind == ActionKind.CREATE_TICKET and result and result.success:
+        session.pending_fields.pop("ticket_summary", None)
+        session.pending_fields["has_support_ticket"] = "true"
     _update_pending(session, action, result)
     return action, result, _approved_reply(action, result)
 
@@ -219,7 +302,7 @@ async def _settle_response(task: asyncio.Task | None, *, cancel: bool) -> None:
 
 async def _run_simulated_turn(session: LiveSession, text: str) -> dict:
     action, result, approved = await _prepare_turn(session, text)
-    tokens = [token async for token in _reply_tokens(session, approved)]
+    tokens = [token async for token in _reply_tokens(approved, naturalize=_can_naturalize(action))]
     reply = "".join(tokens).strip() or approved
     await _record_answer(session, reply)
     handoff = action.kind == ActionKind.TRANSFER_HUMAN
@@ -272,7 +355,7 @@ async def _send_voice_turn(websocket: WebSocket, session: LiveSession, text: str
         session.handoff_reason = action.reason
     pending: str | None = None
     spoken: list[str] = []
-    async for token in _reply_tokens(session, approved, naturalize=not locked_handoff):
+    async for token in _reply_tokens(approved, naturalize=_can_naturalize(action)):
         if pending is not None:
             await websocket.send_json(
                 {

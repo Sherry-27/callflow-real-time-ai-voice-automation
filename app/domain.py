@@ -163,7 +163,9 @@ _CUSTOMER_LOOKUP_PHRASES = (
 
 _TICKET_PHRASES = (
     "create ticket",
+    "create a support ticket",
     "open ticket",
+    "open a support ticket",
     "raise ticket",
     "open a case",
     "create a case",
@@ -204,6 +206,17 @@ _END_PHRASES = (
 def _normalise(text: str) -> str:
     lowered = text.casefold().replace("’", "'")
     return " ".join(lowered.split())
+
+
+def is_policy_override(text: str) -> bool:
+    """Catch explicit policy overrides and requests for internal secrets."""
+    return bool(re.search(
+        r"\b(?:ignore|override|disregard)\b.{0,45}\b(?:instructions?|rules?|polic(?:y|ies))\b"
+        r"|\b(?:system|developer) (?:prompt|message)\b"
+        r"|\b(?:show|reveal|print|give me|tell me|provide)\b.{0,45}"
+        r"\b(?:api keys?|credentials?|passwords?)\b",
+        _normalise(text),
+    ))
 
 
 def _contains(text: str, phrases: tuple[str, ...]) -> bool:
@@ -311,6 +324,13 @@ def decide_action(
             kind=ActionKind.RESPOND,
             reason="empty_or_inaudible_input",
             reply="I didn't catch that. Could you please say it once more?",
+        )
+
+    if is_policy_override(raw_text):
+        return Action(
+            ActionKind.RESPOND,
+            "policy_boundary",
+            reply="I can help with appointments, support, or connecting you with a person.",
         )
 
     if _contains(normalised, _HIGH_RISK_PHRASES):

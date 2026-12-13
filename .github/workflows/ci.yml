@@ -38,6 +38,14 @@ jobs:
       - name: Compile application
         run: python -m compileall -q app
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test browser demo logic
+        run: node tests/test_demo_conversation.mjs
+
       - name: Run tests
         env:
           VALIDATE_TWILIO_SIGNATURE: "false"

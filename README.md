@@ -30,9 +30,17 @@ The browser voice controls are an interview-friendly wrapper around the sandbox;
 they are not Twilio telephony and do not use Deepgram or ElevenLabs. The live phone
 architecture described below remains a separate, credentialed backend path.
 
-The optional **Caller number** field only labels and masks the simulated caller in
-the browser session. Entering a phone number does **not** dial it, send an SMS, or
-start a real Twilio call. The hosted sandbox performs no outbound telephony.
+Choose **Book a consultation**, **Open a support ticket**, or **Talk to a human**
+to start a fresh scenario. The result panel shows the booking reference and time,
+ticket priority, or the context prepared for a human handoff. The **Operations**
+section shows sample metrics and sessions. The browser demo does not place calls
+or send messages.
+
+After opening a ticket, ask for its status, reference, summary, or next steps.
+The browser demo also accepts `Add a note: <detail>`. Follow-ups and repeated
+confirmations reuse the same ticket in that session. Choose **New session** for
+a separate issue. Browser ticket state lives in memory. The FastAPI path
+persists its confirmed tickets in SQLite.
 
 ## How live phone calls work
 
