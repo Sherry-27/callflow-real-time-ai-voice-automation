@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="CallFlow AI voice operations dashboard and conversation simulator."
+      content="Talk to Max in your browser. Try booking a consultation, getting help, or requesting a human handoff."
     />
     <meta name="theme-color" content="#f7f6f0" />
-    <title>CallFlow — Try a call with Max</title>
+    <title>CallFlow | Talk to Max</title>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/studio.css" />
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to conversation demo</a>
+    <a class="skip-link" href="#main-content">Skip to the demo</a>
 
     <header class="studio-header">
       <div class="studio-header-inner">
@@ -22,8 +22,8 @@
           <span>CallFlow</span>
         </a>
         <nav class="studio-nav" aria-label="Primary navigation">
-          <a href="#simulator">Voice demo</a>
-          <a href="#operations">Operations <span aria-hidden="true">↗</span></a>
+          <a href="#simulator">Try the demo</a>
+          <a href="#operations">Activity</a>
         </nav>
       </div>
     </header>
@@ -32,66 +32,46 @@
       <section id="simulator" class="voice-studio" aria-labelledby="simulator-title">
         <div class="studio-hero" id="overview">
           <div class="studio-intro">
-            <p class="studio-kicker"><i></i> Backend simulation</p>
-            <h1 id="simulator-title">Try a call with <em>Max.</em></h1>
-            <p>Book a consultation, open a support ticket, or ask for a human. Speak or type and see what Max does with your request.</p>
+            <p class="studio-kicker">Voice demo</p>
+            <h1 id="simulator-title">Talk to <em>Max</em></h1>
+            <p>Book a consultation, get help with a login issue, or ask for a human. Use your mic or type below.</p>
             <div class="studio-actions">
               <button id="voiceButton" class="studio-voice-button voice-button" type="button" aria-pressed="false" title="Speak to Max">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm-1-9a1 1 0 1 1 2 0v6a1 1 0 1 1-2 0V5Zm-5 6a1 1 0 0 1 2 0 4 4 0 0 0 8 0 1 1 0 1 1 2 0 6 6 0 0 1-5 5.92V20h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-3.08A6 6 0 0 1 6 11Z" />
               </svg>
-                <span id="voiceButtonLabel">Start voice demo</span>
+                <span id="voiceButtonLabel">Start talking</span>
               </button>
-              <a id="typeInstead" class="studio-type-link" href="#messageInput">Type instead <span aria-hidden="true">↓</span></a>
+              <a id="typeInstead" class="studio-type-link" href="#messageInput">Type instead</a>
             </div>
-          </div>
-
-          <div id="agentSignal" class="agent-signal" data-state="ready">
-            <div class="signal-top"><span><i></i> Max</span><span>Voice assistant</span></div>
-            <div class="signal-wave" aria-hidden="true">
-              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-            </div>
-            <div class="signal-bottom">
-              <span id="voiceStatus" class="voice-status" data-state="ready" role="status">Ready</span>
-              <span>Browser audio</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="studio-scenarios" aria-labelledby="scenario-title">
-          <h2 id="scenario-title">Try a scenario</h2>
-          <div class="scenario-options">
-            <button type="button" class="scenario-option" data-scenario="appointment" data-prompt="I want to book a consultation for tomorrow afternoon.">
-              <span><strong>Book a consultation</strong><small>Pick a time and get a reference</small></span><span class="scenario-arrow" aria-hidden="true">↗</span>
-            </button>
-            <button type="button" class="scenario-option" data-scenario="support" data-prompt="I need to create a support ticket because the dashboard login is not working.">
-              <span><strong>Open a support ticket</strong><small>Describe an issue and set its priority</small></span><span class="scenario-arrow" aria-hidden="true">↗</span>
-            </button>
-            <button type="button" class="scenario-option" data-scenario="handoff" data-prompt="I cannot access the billing dashboard and I need to speak with a human agent.">
-              <span><strong>Talk to a human</strong><small>See what the next agent would receive</small></span><span class="scenario-arrow" aria-hidden="true">↗</span>
-            </button>
+            <p class="studio-demo-note">Demo only. No phone call is placed.</p>
           </div>
         </div>
 
         <div class="studio-workspace">
           <section class="studio-conversation" aria-labelledby="conversation-title">
             <div class="studio-panel-header">
-              <div><h2 id="conversation-title">Conversation</h2><p>Max · Voice concierge</p></div>
+              <div class="studio-agent">
+                <div id="agentSignal" class="agent-signal" data-state="ready">
+                  <div class="signal-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                </div>
+                <div><h2 id="conversation-title">Max</h2><span id="voiceStatus" class="voice-status" data-state="ready" role="status">Ready</span></div>
+              </div>
               <div class="studio-chat-actions">
                 <button id="voiceOutputToggle" class="studio-quiet-button" type="button" aria-pressed="true" title="Turn spoken replies off">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M4 9v6h4l5 4V5L8 9H4Zm11.5-.5a1 1 0 0 1 1.4.1 5 5 0 0 1 0 6.8 1 1 0 1 1-1.5-1.3 3 3 0 0 0 0-4.2 1 1 0 0 1 .1-1.4Zm3-3a1 1 0 0 1 1.4.1 9 9 0 0 1 0 12.8 1 1 0 1 1-1.4-1.4 7 7 0 0 0 0-10 1 1 0 0 1 0-1.5Z" />
                   </svg>
-                  <span id="voiceOutputLabel">Voice replies on</span>
+                  <span id="voiceOutputLabel">Sound on</span>
                 </button>
-                <button id="resetConversation" class="studio-quiet-button" type="button">New session</button>
+                <button id="resetConversation" class="studio-quiet-button" type="button">Start over</button>
               </div>
             </div>
 
             <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0">
               <div class="message agent-message">
                 <span class="message-author">Max</span>
-                <div class="message-bubble">Hi, I’m Max. What can I help you with today?</div>
+                <div class="message-bubble">Hi, I’m Max. What can I help you with?</div>
               </div>
             </div>
 
@@ -100,7 +80,7 @@
             <form id="simulatorForm" class="studio-composer">
               <div class="message-input-row">
                 <label class="sr-only" for="messageInput">Message for Max</label>
-                <textarea id="messageInput" name="text" rows="1" maxlength="1000" placeholder="Message Max…" required></textarea>
+                <textarea id="messageInput" name="text" rows="1" maxlength="1000" placeholder="Type a message…" required></textarea>
                 <button id="composerMic" class="studio-mic" type="button" aria-label="Start voice input" aria-pressed="false" title="Speak to Max">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm-1-9a1 1 0 1 1 2 0v6a1 1 0 1 1-2 0V5Zm-5 6a1 1 0 0 1 2 0 4 4 0 0 0 8 0 1 1 0 1 1 2 0 6 6 0 0 1-5 5.92V20h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-3.08A6 6 0 0 1 6 11Z" />
@@ -109,21 +89,29 @@
                 <button id="sendButton" class="send-button" type="submit" aria-label="Send message"><span>Send</span><b aria-hidden="true">↑</b></button>
               </div>
               <details class="studio-privacy">
-                <summary>How this demo uses your mic</summary>
-                <p>CallFlow receives the transcript only and does not store audio. Your browser’s speech service may process microphone audio. This demo does not place a phone call.</p>
+                <summary>Microphone privacy</summary>
+                <p>CallFlow receives the transcript only and does not store audio. Your browser’s speech service may process your audio.</p>
               </details>
             </form>
+
+            <div class="studio-scenarios" aria-labelledby="scenario-title">
+              <h3 id="scenario-title">Try an example</h3>
+              <div class="scenario-options">
+                <button type="button" class="scenario-option" data-scenario="appointment" data-prompt="I’d like to book a consultation for tomorrow afternoon.">Book a consultation</button>
+                <button type="button" class="scenario-option" data-scenario="support" data-prompt="I can’t log in to my dashboard. Can you open a support ticket?">Get login help</button>
+                <button type="button" class="scenario-option" data-scenario="handoff" data-prompt="I can’t access the billing dashboard. Can I speak to a human agent?">Ask for a human</button>
+              </div>
+            </div>
           </section>
 
           <aside id="turnMetadata" class="studio-result" data-result="idle" aria-labelledby="result-heading" aria-live="polite" aria-atomic="true">
             <div class="studio-panel-header">
-              <div><h2 id="result-heading">Session result</h2><p>What Max does during this demo</p></div>
-              <span id="resultStatus" class="result-status">Ready</span>
+              <h2 id="result-heading">Call outcome</h2>
+              <span id="resultStatus" class="result-status" hidden></span>
             </div>
             <div class="result-content">
-              <span class="result-glyph" aria-hidden="true"><i></i><i></i><i></i></span>
-              <h3 id="resultTitle">No action yet</h3>
-              <p id="resultSummary">Choose a scenario or send Max a message. Your result will appear here.</p>
+              <h3 id="resultTitle">Your result will appear here</h3>
+              <p id="resultSummary">See your booking reference, ticket details, or handoff summary here.</p>
               <dl id="resultDetails" class="result-details" hidden></dl>
             </div>
           </aside>
@@ -133,8 +121,8 @@
       <section id="operations" class="studio-operations" aria-labelledby="operations-title">
         <div class="operations-heading">
           <div>
-            <h2 id="operations-title">Operations</h2>
-            <p>Session metrics, recent calls and handoffs from the connected backend.</p>
+            <h2 id="operations-title">Activity</h2>
+            <p>Recent calls and handoffs from the backend.</p>
           </div>
           <div class="operations-controls">
             <span id="connectionStatus" class="connection-status" role="status"><i></i><span>Connecting</span></span>
@@ -169,7 +157,6 @@
               </div>
               <span class="kpi-label">Average turns</span>
               <strong id="averageTurns" class="kpi-value skeleton-text">—</strong>
-              <span class="kpi-foot">Natural, goal-focused dialogue</span>
             </article>
 
             <article class="kpi-card accent-blue">
@@ -228,7 +215,7 @@
               </div>
               <div class="handoff-note">
                 <span class="note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17h2v2h-2v-2Zm0-12h2v10h-2V5Zm1-3a10 10 0 1 0 10 10A10 10 0 0 0 12 2Z" /></svg></span>
-                <p><strong>Context-preserving transfer</strong><br />Agents receive the call summary, intent, and handoff reason.</p>
+                <p><strong>Handoff details</strong><br />The summary shows why the caller asked for help.</p>
               </div>
             </article>
           </section>

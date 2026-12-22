@@ -298,7 +298,7 @@
       const slots = availableDemoSlots(session.details.window);
       session.details.slotOptions = slots;
       return awaitingDemoResult(
-        `Great — I can arrange a consultation for ${session.details.window}. The available demo slots are ${slots[0]} and ${slots[1]}. Which time works better?`,
+        `I have ${slots[0]} or ${slots[1]} for ${session.details.window}. Which works for you?`,
         "check_availability",
         "appointment_booking",
         "Collecting a preferred consultation time."
@@ -306,7 +306,7 @@
     }
     session.step = "appointment_window";
     return awaitingDemoResult(
-      "I can help with that. Which day and time window do you prefer — for example, tomorrow afternoon or Monday morning?",
+      "Sure. What day works for you? Morning or afternoon?",
       "collect_appointment_details",
       "appointment_booking",
       "Collecting the preferred consultation window."
@@ -319,7 +319,7 @@
       session.details.slotOptions = availableDemoSlots(session.details.window);
       session.step = "appointment_slot";
       return awaitingDemoResult(
-        `I found two demo slots for ${session.details.window}: ${session.details.slotOptions[0]} or ${session.details.slotOptions[1]}. Which one should I hold?`,
+        `For ${session.details.window}, I have ${session.details.slotOptions.join(" or ")}. Which works for you?`,
         "check_availability",
         "appointment_booking",
         "Presenting available consultation slots."
@@ -328,10 +328,10 @@
 
     if (session.step === "appointment_slot") {
       const chosenSlot = appointmentSlot(text);
-      if (!chosenSlot) {
-        const options = session.details.slotOptions || availableDemoSlots(session.details.window);
+      const options = session.details.slotOptions || availableDemoSlots(session.details.window);
+      if (!options.includes(chosenSlot)) {
         return awaitingDemoResult(
-          `Please choose ${options[0]} or ${options[1]}. You can also tell me another preferred time.`,
+          `I can offer ${options.join(" or ")} for that time window. Which works?`,
           "check_availability",
           "appointment_booking",
           "Waiting for a valid consultation slot."
@@ -341,7 +341,7 @@
       if (session.details.topic) {
         session.step = "appointment_confirm";
         return awaitingDemoResult(
-          `Here is the booking summary: ${session.details.window} at ${session.details.slot}, about ${session.details.topic}. Shall I confirm this consultation?`,
+          `I’ve got ${session.details.window} at ${session.details.slot} for ${session.details.topic}. Should I book it?`,
           "confirm_appointment",
           "appointment_booking",
           "Waiting for booking confirmation."
@@ -349,7 +349,7 @@
       }
       session.step = "appointment_topic";
       return awaitingDemoResult(
-        "Perfect. What would you like to discuss — AI voice automation, n8n workflow integration, customer support automation, or a general project consultation?",
+        "What would you like to discuss?",
         "collect_appointment_details",
         "appointment_booking",
         "Collecting the consultation topic."
@@ -360,7 +360,7 @@
       session.details.topic = asText(text, "general project consultation").slice(0, 90);
       session.step = "appointment_confirm";
       return awaitingDemoResult(
-        `Here is the booking summary: ${session.details.window} at ${session.details.slot}, about ${session.details.topic}. Shall I confirm this consultation?`,
+        `I’ve got ${session.details.window} at ${session.details.slot} for ${session.details.topic}. Should I book it?`,
         "confirm_appointment",
         "appointment_booking",
         "Waiting for booking confirmation."
@@ -377,7 +377,7 @@
         const booking = { ...session.details };
         clearDemoFlow(session);
         return {
-          reply: `Done — consultation ${appointmentId} is confirmed for ${booking.window} at ${booking.slot}. I have saved the topic as “${booking.topic}”. In production, the post-call workflow can send the confirmation and notify the team.`,
+          reply: `Your demo consultation is booked for ${booking.window} at ${booking.slot}. Your reference is ${appointmentId}.`,
           action: "book_appointment",
 tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${booking.window} ${booking.slot}`, topic: booking.topic },
           intent: "appointment_booking",
@@ -390,14 +390,14 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         session.step = "appointment_window";
         session.details = {};
         return awaitingDemoResult(
-          "No problem — tell me the new day and time window you would prefer.",
+          "No problem. What day and time would work better?",
           "edit_appointment",
           "appointment_booking",
           "Changing the requested consultation time."
         );
       }
       return awaitingDemoResult(
-        "Please say “confirm” to book it, or tell me what you would like to change.",
+        "Say “confirm” to book it or “change it” to pick another time.",
         "confirm_appointment",
         "appointment_booking",
         "Waiting for booking confirmation."
@@ -416,7 +416,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       session.details.issue = asText(text, "Support issue").slice(0, 120);
       session.step = "support_impact";
       return awaitingDemoResult(
-        "I have the issue details. Is this completely blocking your work, affecting only some users, or a minor problem?",
+        "Got it. Is this blocking your work or affecting only some people?",
         "collect_ticket_details",
         "support_ticket",
         "Collecting the support issue impact."
@@ -424,38 +424,42 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     }
     session.step = "support_issue";
     return awaitingDemoResult(
-      "I can create a support ticket. Please describe what is happening and mention any error message you see.",
+      "What went wrong? If you saw an error message, tell me what it said.",
       "collect_ticket_details",
       "support_ticket",
       "Collecting the support issue description."
     );
   }
 
+  function readTicketNote(text) {
+    return text.match(/^add (?:a )?note(?:\s*[:,]\s*|\s+)(.+)/i)?.[1]?.trim().slice(0, 250);
+  }
+
   function ticketFollowUp(ticket, text) {
     const query = normalizeDemoText(text);
     const reference = query.match(/\b(?:cf|tkt)-[a-z0-9]+\b/i)?.[0];
-    let reply = `Ticket ${ticket.id} is still open at ${ticket.priority.toLowerCase()} priority. What would you like to know: the reference, the issue summary, or what happens next?`;
-    const note = text.match(/^add a note:\s*(.+)/i)?.[1]?.trim().slice(0, 250);
+    let reply = `Ticket ${ticket.id} is still open. Want to check what I wrote down or add a detail?`;
+    const note = readTicketNote(text);
     if (!note && reference && reference.toUpperCase() !== ticket.id) {
-      reply = `I can only check ticket ${ticket.id} from this demo session. I can repeat its reference or explain its next steps.`;
+      reply = `I can only check ticket ${ticket.id} in this conversation. I can pull up its details for you.`;
     } else if (note) {
       if (ticket.notes.length < 3 && !ticket.notes.includes(note)) {
         ticket.notes.push(note);
-        reply = `I added that note to ${ticket.id}. The ticket is still open with the same reference. Would you like the updated summary?`;
+        reply = `I added that note to ${ticket.id}. Want to see the updated summary?`;
       } else {
-        reply = `There’s no new note to add to ${ticket.id}. I can show the notes already on the ticket.`;
+        reply = `I haven’t added another note to ${ticket.id}. Would you like to see the notes already there?`;
       }
     } else if (/\b(summary|summarize|details|notes|what did you record|what did you write)\b/.test(query)) {
-      reply = `Ticket ${ticket.id} covers “${ticket.issue}”. You described the impact as “${ticket.impact}”.`;
+      reply = `Here’s what I saved on ${ticket.id}. Issue: ${ticket.issue}. Impact: ${ticket.impact}.`;
       if (ticket.notes.length) reply += ` Notes: ${ticket.notes.join(". ")}.`;
     } else if (/\b(next|how long|eta|when|update me|hear back|who handles|add a note)\b/.test(query)) {
-      reply = `The support team would review ${ticket.id} and ask for more details if needed. The demo has no live response time. To include another detail, type “Add a note:” followed by the detail.`;
+      reply = `The support team would review ${ticket.id}. To add a detail, start with “add a note” and tell me what to include.`;
     } else if (/\b(reference|number|ticket id|repeat)\b/.test(query)) {
-      reply = `Your ticket reference is ${ticket.id}. Use it when you follow up about the same issue.`;
+      reply = `Your ticket reference is ${ticket.id}.`;
     } else if (/\b(priority|urgent|severity)\b/.test(query)) {
-      reply = `Ticket ${ticket.id} is ${ticket.priority.toLowerCase()} priority because you reported: “${ticket.impact}”.`;
+      reply = `I marked ${ticket.id} as ${ticket.priority.toLowerCase()} priority based on what you told me about the impact.`;
     } else if (/\b(new|another|create|open a|raise)\b/.test(query) || isDemoConfirmation(text)) {
-      reply = `Ticket ${ticket.id} is already open. Keep using this reference for the same issue. For a separate issue, choose New session.`;
+      reply = `There’s already a ticket for this issue, ${ticket.id}. To report something else, choose Start over.`;
     }
     return {
       reply,
@@ -472,7 +476,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     if (session.step === "support_issue") {
       if (text.trim().length < 8) {
         return awaitingDemoResult(
-          "Please add a little more detail, such as which feature is affected and what you expected to happen.",
+          "What were you trying to do when it happened?",
           "collect_ticket_details",
           "support_ticket",
           "Waiting for a clearer support issue description."
@@ -481,7 +485,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       session.details.issue = asText(text, "Support issue").slice(0, 120);
       session.step = "support_impact";
       return awaitingDemoResult(
-        "Thanks. Is this completely blocking your work, affecting some users, or a minor issue?",
+        "Thanks. Is this blocking your work or affecting only some people?",
         "collect_ticket_details",
         "support_ticket",
         "Collecting the support issue impact."
@@ -498,7 +502,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       session.details.impact = asText(text, "Minor impact").slice(0, 90);
       session.step = "support_confirm";
       return awaitingDemoResult(
-        `Ticket summary: “${session.details.issue}” with ${session.details.priority.toLowerCase()} priority. Shall I create the ticket?`,
+        `I’ll mark this as ${session.details.priority.toLowerCase()} priority. Should I open the ticket?`,
         "confirm_support_ticket",
         "support_ticket",
         "Waiting for support ticket confirmation."
@@ -512,7 +516,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         session.supportTicket = ticket;
         clearDemoFlow(session);
         return {
-          reply: `I opened ticket ${ticketId} with ${ticket.priority.toLowerCase()} priority and recorded the issue and its impact. You can ask me for the status, check what I recorded, or add a note to this ticket.`,
+          reply: `I’ve opened ticket ${ticketId}. Want to check what I saved or find out what happens next?`,
           action: "create_support_ticket",
           tool_result: { status: "created", ticket_id: ticketId, priority: ticket.priority, issue: ticket.issue, note_count: 0 },
           intent: "support_ticket",
@@ -525,14 +529,14 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         session.step = "support_issue";
         session.details = {};
         return awaitingDemoResult(
-          "Okay — please describe the corrected issue and I will rebuild the ticket summary.",
+          "Sure. What should I put in the ticket?",
           "edit_support_ticket",
           "support_ticket",
           "Editing support ticket details."
         );
       }
       return awaitingDemoResult(
-        "Please say “confirm” to create the ticket, or tell me what needs changing.",
+        "Say “confirm” to open it or “change it” to update the details.",
         "confirm_support_ticket",
         "support_ticket",
         "Waiting for support ticket confirmation."
@@ -547,7 +551,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     session.step = "pricing_service";
     session.details = {};
     return awaitingDemoResult(
-      "Pricing depends on call volume and integrations. Which area should I explain: AI voice automation, n8n/Make/Zapier integrations, or a small pilot project?",
+      "It depends on how many calls you handle and which tools you use. Are you asking about voice calls, workflows, or a small pilot?",
       "knowledge_lookup",
       "pricing_enquiry",
       "Collecting the service area for a pricing explanation."
@@ -557,19 +561,19 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
   function continuePricingFlow(session, text) {
     if (session.step === "pricing_service") {
       const normalized = normalizeDemoText(text);
-      let explanation = "A pilot can start with one focused workflow, synthetic test data, measurable success criteria, and a production-readiness checklist.";
+      let explanation = "For a pilot, I’d start with one workflow and agree on what a good result looks like.";
       let service = "pilot project";
       if (/voice|call|twilio|deepgram|elevenlabs/.test(normalized)) {
-        explanation = "Voice automation covers conversation design, telephony and speech configuration, deterministic business tools, human handoff, monitoring, and usage-based provider costs.";
+        explanation = "For voice calls, the biggest variables are call volume and the tools the agent needs to use.";
         service = "AI voice automation";
       } else if (/n8n|make|zapier|wati|integration|workflow/.test(normalized)) {
-        explanation = "Workflow integration covers event mapping, webhooks, authentication, retries, idempotency, notifications, and an end-to-end test of each connected destination.";
+        explanation = "For workflows, it depends on which apps need to talk to each other and what should happen when a step fails.";
         service = "workflow integration";
       }
       session.details.service = service;
       session.step = "pricing_consultation";
       return awaitingDemoResult(
-        `${explanation} Exact pricing would be scoped after requirements. Would you like me to book a consultation for ${service}?`,
+        `${explanation} Want to book a consultation to talk through it?`,
         "knowledge_lookup",
         "pricing_enquiry",
         `Explained the ${service} scope and offered a consultation.`
@@ -582,13 +586,13 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         clearDemoFlow(session);
         const result = beginAppointmentFlow(session, "");
         session.details.topic = service;
-        result.reply = `Great — I’ll help you book a ${service} consultation. Which day and time window do you prefer?`;
+        result.reply = `Sure. What day works for your consultation? Morning or afternoon?`;
         return result;
       }
       if (isDemoRejection(text)) {
         clearDemoFlow(session);
         return {
-          reply: "No problem. I can still answer questions about features, integrations, security, or human handoff.",
+          reply: "No problem. Anything else I can help with?",
           action: "knowledge_lookup",
           tool_result: { status: "answered", source: "service_catalog" },
           intent: "pricing_enquiry",
@@ -670,12 +674,12 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     if (session.flow && /\b(cancel|stop|start over|new request)\b/.test(normalized)) {
       clearDemoFlow(session);
       result = awaitingDemoResult(
-        "That request has been cancelled. I can help you book a consultation, create a support ticket, check a booking, explain integrations, or request a human agent.",
+        "Okay, I’ve cancelled that request. What would you like to do instead?",
         "intent_router",
         "general_enquiry",
         "Cancelled the active demo flow."
       );
-    } else if (session.supportTicket && !session.flow && /^add a note:/i.test(text)) {
+    } else if (session.supportTicket && !session.flow && readTicketNote(text)) {
       result = ticketFollowUp(session.supportTicket, text);
     } else if (intent === "handoff" || (!session.flow && !session.supportTicket && /\burgent\b/.test(normalized) && intent === "general")) {
       clearDemoFlow(session);
@@ -684,7 +688,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         session.countedHandoff = true;
       }
       result = {
-        reply: "I understand. I have prepared a warm transfer with your intent, key details, and conversation summary so the human agent does not make you repeat yourself. If no agent answers, a callback ticket is created automatically.",
+        reply: "I’ve put together a summary for the next agent. You can see what I’d pass along in the call outcome.",
         action: "prepare_human_handoff",
         tool_result: { status: "queued", context_preserved: true, fallback: "callback_ticket" },
         intent: "human_handoff",
@@ -714,7 +718,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         const reference = text.match(/[a-z]{2,5}[- ]?\d{3,}/i)?.[0]?.toUpperCase() || "DEMO-REF";
         clearDemoFlow(session);
         result = {
-          reply: `I found synthetic reference ${reference}. Its status is confirmed, the latest update is complete, and no action is pending. A production lookup would verify the caller before returning customer data.`,
+          reply: `The sample record for ${reference} is confirmed. There’s nothing else to do on it.`,
           action: "lookup_customer",
           tool_result: { status: "found", reference, appointment: "confirmed" },
           intent: "customer_lookup",
@@ -734,14 +738,14 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       session.step = "lookup_reference";
       session.details = {};
       result = awaitingDemoResult(
-        "I can check a synthetic booking or support record. Please share a reference such as APT-4821 or CF-2048.",
+        "What’s your reference number? You can try APT-4821 in this demo.",
         "lookup_customer",
         "customer_lookup",
         "Collecting a booking or ticket reference."
       );
     } else if (intent === "integration") {
       result = {
-        reply: "CallFlow emits a structured post-call event containing the session ID, outcome, summary, appointment or ticket result, and handoff status. The tested n8n workflow can normalize that event and route it to notification or follow-up steps; Make.com, Zapier, and WATI remain integration-ready destinations.",
+        reply: "CallFlow can send the call summary to n8n when a call ends. In the integration test, n8n created a ClickUp task when the caller needed a human.",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "integration_catalog" },
         intent: "integration_enquiry",
@@ -751,7 +755,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       };
     } else if (intent === "language") {
       result = {
-        reply: "The production design supports multilingual speech through its speech provider configuration. This browser demo uses the recognition and voice options available on the visitor’s own device, so language and voice quality can vary by browser.",
+        reply: "This demo uses your browser’s speech and voice settings. The languages and voices you can use depend on your device.",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "voice_configuration" },
         intent: "language_enquiry",
@@ -761,7 +765,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       };
     } else if (intent === "security") {
       result = {
-        reply: "This public sandbox uses synthetic records and does not place calls or store microphone audio. The production backend validates protected endpoints and Twilio requests, limits tool actions, and keeps provider credentials on the server.",
+        reply: "This demo uses sample records and doesn’t store audio. Your browser’s speech service may process what you say.",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "security_controls" },
         intent: "security_enquiry",
@@ -771,7 +775,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       };
     } else if (intent === "capabilities") {
       result = {
-        reply: "CallFlow combines real-time conversation handling with deterministic tools for customer lookup, consultation booking, support tickets, DTMF escalation, and context-preserving human handoff. The production path uses Twilio ConversationRelay, FastAPI WebSockets, optional Groq responses, configured speech providers, SQLite, and n8n post-call automation.",
+        reply: "I can find a demo booking, book a consultation, open a support ticket, or prepare a handoff. Which one would you like to try?",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "capability_catalog" },
         intent: "capability_enquiry",
@@ -781,7 +785,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       };
     } else {
       result = {
-        reply: "I can hold a full conversation to book a consultation, create a support ticket, check a booking reference, explain pricing or integrations, answer privacy questions, or prepare a context-rich human handoff. What would you like to try?",
+        reply: "I can help with a consultation, a support ticket, or a handoff. What do you need?",
         action: "intent_router",
         tool_result: { status: "ready" },
         intent: "general_enquiry",
@@ -1094,6 +1098,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
   function renderSessionResult({ state: resultState, status, title, summary, details = [] }) {
     elements.turnMetadata.dataset.result = resultState;
     setText(elements.resultStatus, status);
+    elements.resultStatus.hidden = !status;
     setText(elements.resultTitle, title);
     setText(elements.resultSummary, summary);
     const rows = details.filter(([, value]) => value !== undefined && value !== null && value !== "");
@@ -1107,14 +1112,13 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
 
   function renderTurnMetadata(payload = {}) {
     if (!payload.action && !payload.handoff && !payload.error) {
-      renderSessionResult({ state: "idle", status: "Ready", title: "No action yet",
-        summary: "Choose a scenario or send Max a message. Your result will appear here." });
+      renderSessionResult({ state: "idle", status: "", title: "Your result will appear here",
+        summary: "See your booking reference, ticket details, or handoff summary here." });
       return;
     }
 
     if (payload.error) {
-      renderSessionResult({ state: "attention", status: "Needs attention", title: "Turn failed",
-        summary: "The request could not be processed. Try sending your message again." });
+      renderSessionResult({ state: "attention", status: "", title: "Couldn’t send your message", summary: "Try sending it again." });
       return;
     }
 
@@ -1128,7 +1132,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     if (handoff) {
       const reason = readableLabel(payload.handoff_reason, "Human assistance requested");
       const summary = [...state.handoffContext, state.pendingMessage].filter(Boolean).slice(-3).join(" · ");
-      renderSessionResult({ state: "attention", status: "Handoff prepared", title: "Summary for the next agent",
+      renderSessionResult({ state: "attention", status: "Prepared", title: "Handoff summary",
         summary: summary || payload.summary || reason,
         details: [["Reason", reason], ["Intent", readableLabel(intent, "Human handoff")],
           ["If unavailable", "Callback ticket"]] });
@@ -1146,9 +1150,9 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
 
     const ticketRef = tool.ticket_id || ticket.ticket_ref;
     if (ticketRef && tool.success !== false) {
-      renderSessionResult({ state: "complete", status: "Created", title: "Support ticket opened",
-        summary: tool.issue || ticket.summary || "Max created a ticket for this demo.",
-        details: [["Reference", ticketRef], ["Priority", readableLabel(tool.priority || ticket.priority, "")],
+      renderSessionResult({ state: "complete", status: "Open", title: `Ticket ${ticketRef} opened`,
+        summary: tool.issue || ticket.summary || "Support ticket created.",
+        details: [["Priority", readableLabel(tool.priority || ticket.priority, "")],
           ["Status", "Open"], ["Notes added", tool.note_count]] });
       return;
     }
@@ -1164,10 +1168,9 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     const needsInput = data.requires_input?.length || tool.status === "collecting_details";
     const failed = tool.success === false && !needsInput;
     renderSessionResult({ state: complete ? "complete" : failed ? "attention" : "progress",
-      status: complete ? "Answered" : failed ? "Needs attention" : "In progress",
-      title: complete ? "Request answered" : failed ? "Action needs attention" : "Conversation in progress",
-      summary: payload.summary || tool.message || "Follow Max’s reply to continue.",
-      details: [["Action", readableLabel(payload.action, "")]] });
+      status: "",
+      title: complete ? "Request answered" : failed ? "Action needs attention" : "In progress",
+      summary: payload.summary || tool.message || "Reply to Max to continue." });
   }
 
   function renderSuggestions(items = []) {
@@ -1208,15 +1211,15 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       button.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
       button.title = isListening ? "Stop listening" : "Speak to Max";
     }
-    setText(elements.voiceButtonLabel, isListening ? "Stop listening" : "Start voice demo");
-    if (isListening) setVoiceStatus("Listening… speak now", "listening");
+    setText(elements.voiceButtonLabel, isListening ? "Stop listening" : "Start talking");
+    if (isListening) setVoiceStatus("Listening…", "listening");
   }
 
   function updateVoiceOutputControl() {
     const enabled = state.voiceRepliesEnabled;
     elements.voiceOutputToggle.setAttribute("aria-pressed", String(enabled));
     elements.voiceOutputToggle.title = enabled ? "Turn spoken replies off" : "Turn spoken replies on";
-    setText(elements.voiceOutputLabel, enabled ? "Voice replies on" : "Voice replies off");
+    setText(elements.voiceOutputLabel, enabled ? "Sound on" : "Sound off");
   }
 
   function stopSpeaking({ announce = false } = {}) {
@@ -1224,7 +1227,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     state.isSpeaking = false;
     state.utterance = null;
     if (announce && !state.isListening) {
-      setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     }
   }
 
@@ -1240,7 +1243,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
   function speakReply(message) {
     const text = asText(message, "").trim();
     if (!text || !state.voiceRepliesEnabled || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      if (!state.isListening) setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      if (!state.isListening) setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
       return;
     }
 
@@ -1254,13 +1257,13 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
 
     state.utterance = utterance;
     state.isSpeaking = true;
-    setVoiceStatus("Max is speaking…", "speaking");
+    setVoiceStatus("Speaking…", "speaking");
 
     utterance.onend = () => {
       if (state.utterance !== utterance) return;
       state.utterance = null;
       state.isSpeaking = false;
-      if (!state.isListening) setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      if (!state.isListening) setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     };
     utterance.onerror = () => {
       if (state.utterance !== utterance) return;
@@ -1277,10 +1280,10 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     updateVoiceOutputControl();
     if (!state.voiceRepliesEnabled) {
       stopSpeaking({ announce: true });
-      showToast("Spoken replies are off. Text chat remains available.");
+      showToast("Sound is off. You can still type.");
     } else {
-      setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
-      showToast("Spoken replies are on.");
+      setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      showToast("Sound is on.");
     }
   }
 
@@ -1328,7 +1331,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     recognition.maxAlternatives = 1;
     state.recognition = recognition;
     elements.voiceButton.disabled = false;
-    setVoiceStatus("Voice ready", "ready");
+    setVoiceStatus("Ready to talk", "ready");
 
     recognition.onstart = () => setListening(true);
     recognition.onresult = (event) => {
@@ -1362,7 +1365,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       if (state.cancelRecognition) {
         state.cancelRecognition = false;
         state.recognitionError = false;
-        setVoiceStatus("Voice ready", "ready");
+        setVoiceStatus("Ready to talk", "ready");
         return;
       }
       if (transcript && !state.isSending) {
@@ -1370,7 +1373,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         resizeMessageInput();
         elements.form.requestSubmit();
       } else if (!state.recognitionError) {
-        setVoiceStatus("Voice ready", "ready");
+        setVoiceStatus("Ready to talk", "ready");
       }
       state.recognitionError = false;
     };
@@ -1389,9 +1392,9 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     document.querySelectorAll("[data-scenario]").forEach((button) => { button.disabled = isSending; });
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
-      setVoiceStatus("Max is thinking…", "thinking");
+      setVoiceStatus("Replying…", "thinking");
     } else if (!state.isSpeaking && !state.isListening) {
-      setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     }
   }
 
@@ -1405,6 +1408,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       return;
     }
 
+    const restoreFocus = document.activeElement === elements.messageInput || document.activeElement === elements.sendButton;
     const request = { session_id: state.sessionId || undefined, text };
     state.pendingMessage = text;
 
@@ -1413,8 +1417,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     elements.messageInput.value = "";
     resizeMessageInput();
     renderSuggestions();
-    renderSessionResult({ state: "progress", status: "Working", title: "Max is working",
-      summary: "Your latest request is being processed." });
+    renderSessionResult({ state: "progress", status: "", title: "Waiting for Max", summary: "" });
     setSending(true);
     const typingIndicator = appendTypingIndicator();
 
@@ -1434,9 +1437,6 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       renderSuggestions(payload.suggested_replies);
       if (!payload.handoff) state.handoffContext = [...state.handoffContext.slice(-1), text];
 
-      if (payload.handoff || payload.handoff_reason) {
-        showToast("Handoff prepared with full conversation context.");
-      }
       window.setTimeout(() => refreshDashboard({ quiet: true }), 500);
     } catch (error) {
       typingIndicator.remove();
@@ -1447,7 +1447,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       showToast(error?.message || "Simulator request failed.", "error");
     } finally {
       setSending(false);
-      elements.messageInput.focus();
+      if (restoreFocus) elements.messageInput.focus({ preventScroll: true });
     }
   }
 
@@ -1460,7 +1460,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     }
     stopSpeaking();
     clearElement(elements.transcript);
-    appendMessage("agent", "Hi, I’m Max. What can I help you with today?");
+    appendMessage("agent", "Hi, I’m Max. What can I help you with?");
     state.sessionId = "";
     state.intent = "";
     state.pendingMessage = "";
@@ -1473,8 +1473,8 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     renderSuggestions();
     resizeMessageInput();
     if (focus) elements.messageInput.focus();
-    setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
-    if (notify) showToast("A fresh test session is ready.");
+    setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+    if (notify) showToast("Conversation reset.");
   }
 
   function initializeSimulator() {

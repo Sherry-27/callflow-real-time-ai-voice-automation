@@ -420,6 +420,7 @@
   function renderSessionResult({ state: resultState, status, title, summary, details = [] }) {
     elements.turnMetadata.dataset.result = resultState;
     setText(elements.resultStatus, status);
+    elements.resultStatus.hidden = !status;
     setText(elements.resultTitle, title);
     setText(elements.resultSummary, summary);
     const rows = details.filter(([, value]) => value !== undefined && value !== null && value !== "");
@@ -433,14 +434,13 @@
 
   function renderTurnMetadata(payload = {}) {
     if (!payload.action && !payload.handoff && !payload.error) {
-      renderSessionResult({ state: "idle", status: "Ready", title: "No action yet",
-        summary: "Choose a scenario or send Max a message. Your result will appear here." });
+      renderSessionResult({ state: "idle", status: "", title: "Your result will appear here",
+        summary: "See your booking reference, ticket details, or handoff summary here." });
       return;
     }
 
     if (payload.error) {
-      renderSessionResult({ state: "attention", status: "Needs attention", title: "Turn failed",
-        summary: "The request could not be processed. Try sending your message again." });
+      renderSessionResult({ state: "attention", status: "", title: "Couldn’t send your message", summary: "Try sending it again." });
       return;
     }
 
@@ -454,7 +454,7 @@
     if (handoff) {
       const reason = readableLabel(payload.handoff_reason, "Human assistance requested");
       const summary = [...state.handoffContext, state.pendingMessage].filter(Boolean).slice(-3).join(" · ");
-      renderSessionResult({ state: "attention", status: "Handoff prepared", title: "Summary for the next agent",
+      renderSessionResult({ state: "attention", status: "Prepared", title: "Handoff summary",
         summary: summary || payload.summary || reason,
         details: [["Reason", reason], ["Intent", readableLabel(intent, "Human handoff")],
           ["If unavailable", "Callback ticket"]] });
@@ -472,9 +472,9 @@
 
     const ticketRef = tool.ticket_id || ticket.ticket_ref;
     if (ticketRef && tool.success !== false) {
-      renderSessionResult({ state: "complete", status: "Created", title: "Support ticket opened",
-        summary: tool.issue || ticket.summary || "Max created a ticket for this demo.",
-        details: [["Reference", ticketRef], ["Priority", readableLabel(tool.priority || ticket.priority, "")],
+      renderSessionResult({ state: "complete", status: "Open", title: `Ticket ${ticketRef} opened`,
+        summary: tool.issue || ticket.summary || "Support ticket created.",
+        details: [["Priority", readableLabel(tool.priority || ticket.priority, "")],
           ["Status", "Open"], ["Notes added", tool.note_count]] });
       return;
     }
@@ -490,10 +490,9 @@
     const needsInput = data.requires_input?.length || tool.status === "collecting_details";
     const failed = tool.success === false && !needsInput;
     renderSessionResult({ state: complete ? "complete" : failed ? "attention" : "progress",
-      status: complete ? "Answered" : failed ? "Needs attention" : "In progress",
-      title: complete ? "Request answered" : failed ? "Action needs attention" : "Conversation in progress",
-      summary: payload.summary || tool.message || "Follow Max’s reply to continue.",
-      details: [["Action", readableLabel(payload.action, "")]] });
+      status: "",
+      title: complete ? "Request answered" : failed ? "Action needs attention" : "In progress",
+      summary: payload.summary || tool.message || "Reply to Max to continue." });
   }
 
   function renderSuggestions(items = []) {
@@ -534,15 +533,15 @@
       button.setAttribute("aria-label", isListening ? "Stop voice input" : "Start voice input");
       button.title = isListening ? "Stop listening" : "Speak to Max";
     }
-    setText(elements.voiceButtonLabel, isListening ? "Stop listening" : "Start voice demo");
-    if (isListening) setVoiceStatus("Listening… speak now", "listening");
+    setText(elements.voiceButtonLabel, isListening ? "Stop listening" : "Start talking");
+    if (isListening) setVoiceStatus("Listening…", "listening");
   }
 
   function updateVoiceOutputControl() {
     const enabled = state.voiceRepliesEnabled;
     elements.voiceOutputToggle.setAttribute("aria-pressed", String(enabled));
     elements.voiceOutputToggle.title = enabled ? "Turn spoken replies off" : "Turn spoken replies on";
-    setText(elements.voiceOutputLabel, enabled ? "Voice replies on" : "Voice replies off");
+    setText(elements.voiceOutputLabel, enabled ? "Sound on" : "Sound off");
   }
 
   function stopSpeaking({ announce = false } = {}) {
@@ -550,7 +549,7 @@
     state.isSpeaking = false;
     state.utterance = null;
     if (announce && !state.isListening) {
-      setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     }
   }
 
@@ -566,7 +565,7 @@
   function speakReply(message) {
     const text = asText(message, "").trim();
     if (!text || !state.voiceRepliesEnabled || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      if (!state.isListening) setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      if (!state.isListening) setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
       return;
     }
 
@@ -580,13 +579,13 @@
 
     state.utterance = utterance;
     state.isSpeaking = true;
-    setVoiceStatus("Max is speaking…", "speaking");
+    setVoiceStatus("Speaking…", "speaking");
 
     utterance.onend = () => {
       if (state.utterance !== utterance) return;
       state.utterance = null;
       state.isSpeaking = false;
-      if (!state.isListening) setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      if (!state.isListening) setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     };
     utterance.onerror = () => {
       if (state.utterance !== utterance) return;
@@ -603,10 +602,10 @@
     updateVoiceOutputControl();
     if (!state.voiceRepliesEnabled) {
       stopSpeaking({ announce: true });
-      showToast("Spoken replies are off. Text chat remains available.");
+      showToast("Sound is off. You can still type.");
     } else {
-      setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
-      showToast("Spoken replies are on.");
+      setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      showToast("Sound is on.");
     }
   }
 
@@ -654,7 +653,7 @@
     recognition.maxAlternatives = 1;
     state.recognition = recognition;
     elements.voiceButton.disabled = false;
-    setVoiceStatus("Voice ready", "ready");
+    setVoiceStatus("Ready to talk", "ready");
 
     recognition.onstart = () => setListening(true);
     recognition.onresult = (event) => {
@@ -688,7 +687,7 @@
       if (state.cancelRecognition) {
         state.cancelRecognition = false;
         state.recognitionError = false;
-        setVoiceStatus("Voice ready", "ready");
+        setVoiceStatus("Ready to talk", "ready");
         return;
       }
       if (transcript && !state.isSending) {
@@ -696,7 +695,7 @@
         resizeMessageInput();
         elements.form.requestSubmit();
       } else if (!state.recognitionError) {
-        setVoiceStatus("Voice ready", "ready");
+        setVoiceStatus("Ready to talk", "ready");
       }
       state.recognitionError = false;
     };
@@ -715,9 +714,9 @@
     document.querySelectorAll("[data-scenario]").forEach((button) => { button.disabled = isSending; });
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
-      setVoiceStatus("Max is thinking…", "thinking");
+      setVoiceStatus("Replying…", "thinking");
     } else if (!state.isSpeaking && !state.isListening) {
-      setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+      setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
     }
   }
 
@@ -731,6 +730,7 @@
       return;
     }
 
+    const restoreFocus = document.activeElement === elements.messageInput || document.activeElement === elements.sendButton;
     const request = { session_id: state.sessionId || undefined, text };
     state.pendingMessage = text;
 
@@ -739,8 +739,7 @@
     elements.messageInput.value = "";
     resizeMessageInput();
     renderSuggestions();
-    renderSessionResult({ state: "progress", status: "Working", title: "Max is working",
-      summary: "Your latest request is being processed." });
+    renderSessionResult({ state: "progress", status: "", title: "Waiting for Max", summary: "" });
     setSending(true);
     const typingIndicator = appendTypingIndicator();
 
@@ -760,9 +759,6 @@
       renderSuggestions(payload.suggested_replies);
       if (!payload.handoff) state.handoffContext = [...state.handoffContext.slice(-1), text];
 
-      if (payload.handoff || payload.handoff_reason) {
-        showToast("Handoff prepared with full conversation context.");
-      }
       window.setTimeout(() => refreshDashboard({ quiet: true }), 500);
     } catch (error) {
       typingIndicator.remove();
@@ -773,7 +769,7 @@
       showToast(error?.message || "Simulator request failed.", "error");
     } finally {
       setSending(false);
-      elements.messageInput.focus();
+      if (restoreFocus) elements.messageInput.focus({ preventScroll: true });
     }
   }
 
@@ -786,7 +782,7 @@
     }
     stopSpeaking();
     clearElement(elements.transcript);
-    appendMessage("agent", "Hi, I’m Max. What can I help you with today?");
+    appendMessage("agent", "Hi, I’m Max. What can I help you with?");
     state.sessionId = "";
     state.intent = "";
     state.pendingMessage = "";
@@ -799,8 +795,8 @@
     renderSuggestions();
     resizeMessageInput();
     if (focus) elements.messageInput.focus();
-    setVoiceStatus(state.recognition ? "Voice ready" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
-    if (notify) showToast("A fresh test session is ready.");
+    setVoiceStatus(state.recognition ? "Ready to talk" : "Mic unavailable · type instead", state.recognition ? "ready" : "unavailable");
+    if (notify) showToast("Conversation reset.");
   }
 
   function initializeSimulator() {

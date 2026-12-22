@@ -38,12 +38,15 @@ vm.runInContext(
 const turn = (sessionId, text) => context.simulateDemoTurn({ session_id: sessionId, caller: "Demo caller", text });
 
 const appointmentOne = turn("appointment-test", "I want to book a consultation for tomorrow afternoon.");
-assert.match(appointmentOne.reply, /available demo slots/i);
+assert.match(appointmentOne.reply, /3:30 PM or 5:00 PM/);
 assert.deepEqual(Array.from(appointmentOne.suggested_replies), ["3:30 PM", "5:00 PM"]);
+const unavailableSlot = turn("appointment-test", "10:00 AM");
+assert.equal(unavailableSlot.action, "check_availability");
+assert.deepEqual(Array.from(unavailableSlot.suggested_replies), ["3:30 PM", "5:00 PM"]);
 const appointmentTwo = turn("appointment-test", "3:30");
 assert.match(appointmentTwo.reply, /what would you like to discuss/i);
 const appointmentThree = turn("appointment-test", "AI voice automation");
-assert.match(appointmentThree.reply, /booking summary/i);
+assert.match(appointmentThree.reply, /should I book it/i);
 const appointmentFour = turn("appointment-test", "confirm");
 assert.equal(appointmentFour.outcome, "Appointment booked");
 assert.match(appointmentFour.tool_result.appointment_id, /^APT-/);
@@ -70,6 +73,8 @@ const added = turn("ticket-test", "Add a note: The webhook error occurs after lo
 assert.equal(added.tool_result.note_count, 1);
 assert.equal(turn("ticket-test", "Add a note: The webhook error occurs after login.").tool_result.note_count, 1);
 assert.match(turn("ticket-test", "Show ticket summary").reply, /webhook error/);
+assert.equal(turn("ticket-test", "Add a note the error also shows on mobile").tool_result.note_count, 2);
+assert.match(turn("ticket-test", "Show ticket summary").reply, /also shows on mobile/);
 
 turn("ticket-boundary", "Create a support ticket because the dashboard login is not working.");
 turn("ticket-boundary", "It is blocking our work.");
@@ -83,19 +88,19 @@ assert.equal(handoff.handoff, true);
 assert.equal(handoff.tool_result.fallback, "callback_ticket");
 
 const lookupOne = turn("lookup-test", "Can you check my booking status?");
-assert.match(lookupOne.reply, /share a reference/i);
+assert.match(lookupOne.reply, /reference number/i);
 const lookupTwo = turn("lookup-test", "APT-4821");
-assert.match(lookupTwo.reply, /synthetic reference APT-4821/i);
+assert.match(lookupTwo.reply, /sample record for APT-4821/i);
 
 const integration = turn("integration-test", "How does the n8n webhook integration work?");
 assert.equal(integration.intent, "integration_enquiry");
-assert.match(integration.reply, /structured post-call event/i);
+assert.match(integration.reply, /created a ClickUp task/i);
 
 const pricingOne = turn("pricing-test", "Can you explain pricing?");
-assert.match(pricingOne.reply, /which area should I explain/i);
+assert.match(pricingOne.reply, /voice calls, workflows, or a small pilot/i);
 const pricingTwo = turn("pricing-test", "AI voice automation");
-assert.match(pricingTwo.reply, /would you like me to book a consultation/i);
+assert.match(pricingTwo.reply, /want to book a consultation/i);
 const pricingThree = turn("pricing-test", "yes");
-assert.match(pricingThree.reply, /which day and time window/i);
+assert.match(pricingThree.reply, /what day works for your consultation/i);
 
 console.log("Guided demo conversations passed.");

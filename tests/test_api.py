@@ -29,7 +29,7 @@ class ApiIntegrationTests(unittest.TestCase):
     def test_health_and_protected_simulator(self):
         dashboard = self.client.get("/")
         self.assertEqual(dashboard.status_code, 200)
-        self.assertIn("Try a call with <em>Max.</em>", dashboard.text)
+        self.assertIn("Talk to <em>Max</em>", dashboard.text)
         self.assertEqual(self.client.get("/styles.css").status_code, 200)
         self.assertEqual(self.client.get("/app.js").status_code, 200)
 

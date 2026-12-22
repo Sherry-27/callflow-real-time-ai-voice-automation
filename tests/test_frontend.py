@@ -37,16 +37,16 @@ class BrowserVoiceDemoTests(unittest.TestCase):
         for surface in SURFACES:
             with self.subTest(surface=surface):
                 html = (surface / "index.html").read_text(encoding="utf-8")
-                self.assertIn("Try a call with <em>Max.</em>", html)
+                self.assertIn("Talk to <em>Max</em>", html)
                 self.assertIn("Book a consultation", html)
-                self.assertIn("Open a support ticket", html)
-                self.assertIn("Talk to a human", html)
+                self.assertIn("Get login help", html)
+                self.assertIn("Ask for a human", html)
                 self.assertIn('id="turnMetadata"', html)
                 self.assertLess(html.index('id="simulator"'), html.index('id="operations"'))
                 self.assertNotIn('type="tel"', html)
                 self.assertNotIn('id="caller"', html)
-                self.assertIn("Max · Voice concierge", html)
-                self.assertNotIn("Ava · Voice concierge", html)
+                self.assertIn('id="conversation-title">Max</h2>', html)
+                self.assertNotIn('id="conversation-title">Ava</h2>', html)
 
         demo_javascript = (ROOT / "dist" / "app.js").read_text(encoding="utf-8")
         self.assertIn('session.flow = "appointment"', demo_javascript)
