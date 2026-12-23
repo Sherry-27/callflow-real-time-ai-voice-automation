@@ -38,11 +38,14 @@
     resultTitle: document.getElementById("resultTitle"),
     resultSummary: document.getElementById("resultSummary"),
     resultDetails: document.getElementById("resultDetails"),
+    copyReference: document.getElementById("copyReference"),
     turnSuggestions: document.getElementById("turnSuggestions"),
     messageInput: document.getElementById("messageInput"),
     sendButton: document.getElementById("sendButton"),
     voiceButton: document.getElementById("voiceButton"),
     composerMic: document.getElementById("composerMic"),
+    conversationOptions: document.getElementById("conversationOptions"),
+    copyConversation: document.getElementById("copyConversation"),
     voiceOutputToggle: document.getElementById("voiceOutputToggle"),
     voiceOutputLabel: document.getElementById("voiceOutputLabel"),
     voiceStatus: document.getElementById("voiceStatus"),
@@ -417,7 +420,7 @@
     return wrapper;
   }
 
-  function renderSessionResult({ state: resultState, status, title, summary, details = [] }) {
+  function renderSessionResult({ state: resultState, status, title, summary, details = [], reference = "" }) {
     elements.turnMetadata.dataset.result = resultState;
     setText(elements.resultStatus, status);
     elements.resultStatus.hidden = !status;
@@ -430,6 +433,8 @@
       return row;
     }));
     elements.resultDetails.hidden = rows.length === 0;
+    elements.copyReference.hidden = !reference;
+    elements.copyReference.value = reference;
   }
 
   function renderTurnMetadata(payload = {}) {
@@ -464,7 +469,7 @@
     const bookingRef = tool.appointment_id || booking.booking_ref;
     if (bookingRef && tool.success !== false) {
       renderSessionResult({ state: "complete", status: "Confirmed", title: "Consultation booked",
-        summary: "Max recorded the selected time in this demo.",
+        summary: "Max recorded the selected time.", reference: bookingRef,
         details: [["Reference", bookingRef], ["Slot", tool.slot || booking.display || booking.start_at],
           ["Topic", tool.topic || booking.service]] });
       return;
@@ -473,7 +478,7 @@
     const ticketRef = tool.ticket_id || ticket.ticket_ref;
     if (ticketRef && tool.success !== false) {
       renderSessionResult({ state: "complete", status: "Open", title: `Ticket ${ticketRef} opened`,
-        summary: tool.issue || ticket.summary || "Support ticket created.",
+        summary: tool.issue || ticket.summary || "Support ticket created.", reference: ticketRef,
         details: [["Priority", readableLabel(tool.priority || ticket.priority, "")],
           ["Status", "Open"], ["Notes added", tool.note_count]] });
       return;
@@ -481,7 +486,7 @@
 
     if (tool.reference && tool.status === "found") {
       renderSessionResult({ state: "complete", status: "Found", title: "Reference found",
-        summary: payload.summary || "Max found the requested demo record.",
+        summary: payload.summary || "Max found that reference.",
         details: [["Reference", tool.reference], ["Booking", readableLabel(tool.appointment, "")]] });
       return;
     }
@@ -711,6 +716,7 @@
     elements.voiceButton.disabled = isSending || !state.recognition;
     elements.composerMic.disabled = isSending || !state.recognition;
     elements.resetConversation.disabled = isSending;
+    elements.copyConversation.disabled = isSending || !state.sessionId;
     document.querySelectorAll("[data-scenario]").forEach((button) => { button.disabled = isSending; });
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
@@ -784,6 +790,7 @@
     clearElement(elements.transcript);
     appendMessage("agent", "Hi, I’m Max. What can I help you with?");
     state.sessionId = "";
+    elements.copyConversation.disabled = true;
     state.intent = "";
     state.pendingMessage = "";
     state.handoffContext = [];
@@ -799,7 +806,39 @@
     if (notify) showToast("Conversation reset.");
   }
 
+  async function copyConversation() {
+    const turns = elements.transcript.querySelectorAll(".message:not(.typing-message):not(.error-message)");
+    const transcript = Array.from(turns, (turn) => {
+      const author = turn.querySelector(".message-author").textContent;
+      const message = turn.querySelector(".message-bubble").textContent;
+      return author + ": " + message;
+    }).join("\n\n");
+
+    await copyToClipboard(transcript, "Conversation copied.");
+  }
+
+  async function copyToClipboard(text, successMessage) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successMessage);
+    } catch {
+      showToast("Clipboard access is unavailable. Select the text to copy it.", "error");
+    }
+  }
+
   function initializeSimulator() {
+    elements.copyReference.addEventListener("click", () => {
+      if (elements.copyReference.value) copyToClipboard(elements.copyReference.value, "Reference copied.");
+    });
+    elements.copyConversation.addEventListener("click", copyConversation);
+    document.addEventListener("click", (event) => {
+      if (!elements.conversationOptions.contains(event.target)) elements.conversationOptions.open = false;
+    });
+    elements.conversationOptions.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !elements.conversationOptions.open) return;
+      elements.conversationOptions.open = false;
+      elements.conversationOptions.querySelector("summary").focus();
+    });
     elements.form.addEventListener("submit", submitSimulation);
     elements.resetConversation.addEventListener("click", () => resetConversation());
     elements.typeInstead.addEventListener("click", (event) => {

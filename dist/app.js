@@ -13,63 +13,14 @@
   const MAX_HANDOFF_ROWS = 4;
   const dashboardApiKey = new URLSearchParams(window.location.search).get("key")?.trim() || "local-demo-key";
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const IS_DEMO = document.documentElement.dataset.runtime === "static-demo";
+  const IS_DEMO = document.documentElement.dataset.runtime === "browser";
 
   const demoStore = {
-    totalCalls: 128,
-    appointments: 42,
-    handoffs: 18,
+    totalCalls: 0,
+    appointments: 0,
+    handoffs: 0,
     sessions: new Map(),
-    calls: [
-      {
-        caller: "+92300•••7421",
-        call_sid: "CF-DEMO-1048",
-        intent: "appointment_booking",
-        outcome: "Appointment booked",
-        turn_count: 5,
-        started_at: new Date(Date.now() - 6 * 60_000).toISOString(),
-        summary: "Consultation booked for tomorrow at 3:30 PM.",
-      },
-      {
-        caller: "+92321•••1840",
-        call_sid: "CF-DEMO-1047",
-        intent: "pricing_enquiry",
-        outcome: "Resolved",
-        turn_count: 4,
-        started_at: new Date(Date.now() - 18 * 60_000).toISOString(),
-        summary: "Answered service and pricing questions.",
-      },
-      {
-        caller: "+92333•••9092",
-        call_sid: "CF-DEMO-1046",
-        intent: "urgent_support",
-        outcome: "Handoff queued",
-        status: "queued",
-        handoff: true,
-        handoff_reason: "Urgent account access issue",
-        turn_count: 6,
-        started_at: new Date(Date.now() - 31 * 60_000).toISOString(),
-        summary: "Warm transfer prepared with conversation context.",
-      },
-      {
-        caller: "+92310•••6615",
-        call_sid: "CF-DEMO-1045",
-        intent: "support_ticket",
-        outcome: "Ticket created",
-        turn_count: 5,
-        started_at: new Date(Date.now() - 52 * 60_000).toISOString(),
-        summary: "Created support ticket CF-2048.",
-      },
-      {
-        caller: "+92345•••2288",
-        call_sid: "CF-DEMO-1044",
-        intent: "customer_lookup",
-        outcome: "Resolved",
-        turn_count: 3,
-        started_at: new Date(Date.now() - 84 * 60_000).toISOString(),
-        summary: "Verified customer and shared appointment status.",
-      },
-    ],
+    calls: [],
   };
 
   const elements = {
@@ -96,11 +47,14 @@
     resultTitle: document.getElementById("resultTitle"),
     resultSummary: document.getElementById("resultSummary"),
     resultDetails: document.getElementById("resultDetails"),
+    copyReference: document.getElementById("copyReference"),
     turnSuggestions: document.getElementById("turnSuggestions"),
     messageInput: document.getElementById("messageInput"),
     sendButton: document.getElementById("sendButton"),
     voiceButton: document.getElementById("voiceButton"),
     composerMic: document.getElementById("composerMic"),
+    conversationOptions: document.getElementById("conversationOptions"),
+    copyConversation: document.getElementById("copyConversation"),
     voiceOutputToggle: document.getElementById("voiceOutputToggle"),
     voiceOutputLabel: document.getElementById("voiceOutputLabel"),
     voiceStatus: document.getElementById("voiceStatus"),
@@ -216,13 +170,14 @@
 
   function demoMetrics() {
     const recentCalls = demoStore.calls.slice(0, 8);
+    const resolvedCalls = demoStore.calls.filter((call) => call.status === "completed" || call.status === "queued");
     const averageTurns = recentCalls.length
       ? recentCalls.reduce((sum, call) => sum + asFiniteNumber(call.turn_count), 0) / recentCalls.length
       : 0;
     return {
       total_calls: demoStore.totalCalls,
-      active_calls: 1,
-      containment_rate: 86.4,
+      active_calls: demoStore.calls.filter((call) => call.status === "active").length,
+      containment_rate: resolvedCalls.length ? resolvedCalls.filter((call) => !call.handoff).length / resolvedCalls.length : 0,
       average_turns: Number(averageTurns.toFixed(1)),
       handoffs: demoStore.handoffs,
       appointments: demoStore.appointments,
@@ -230,7 +185,7 @@
   }
 
   function demoSessionId() {
-    return `demo-${Math.random().toString(36).slice(2, 8)}`;
+    return `cf-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   function demoTicketId() {
@@ -377,7 +332,7 @@
         const booking = { ...session.details };
         clearDemoFlow(session);
         return {
-          reply: `Your demo consultation is booked for ${booking.window} at ${booking.slot}. Your reference is ${appointmentId}.`,
+          reply: `Your consultation is set for ${booking.window} at ${booking.slot}. Your reference is ${appointmentId}.`,
           action: "book_appointment",
 tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${booking.window} ${booking.slot}`, topic: booking.topic },
           intent: "appointment_booking",
@@ -677,7 +632,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         "Okay, I’ve cancelled that request. What would you like to do instead?",
         "intent_router",
         "general_enquiry",
-        "Cancelled the active demo flow."
+        "Cancelled the current request."
       );
     } else if (session.supportTicket && !session.flow && readTicketNote(text)) {
       result = ticketFollowUp(session.supportTicket, text);
@@ -709,16 +664,16 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     } else if (session.flow === "lookup") {
       if (!/[a-z]{2,5}[- ]?\d{3,}/i.test(text)) {
         result = awaitingDemoResult(
-          "Please share a demo booking or ticket reference such as APT-4821 or CF-2048.",
+          "Please share a booking or ticket reference. You can try APT-4821.",
           "lookup_customer",
           "customer_lookup",
           "Waiting for a booking or ticket reference."
         );
       } else {
-        const reference = text.match(/[a-z]{2,5}[- ]?\d{3,}/i)?.[0]?.toUpperCase() || "DEMO-REF";
+        const reference = text.match(/[a-z]{2,5}[- ]?\d{3,}/i)?.[0]?.toUpperCase() || "CF-REF";
         clearDemoFlow(session);
         result = {
-          reply: `The sample record for ${reference} is confirmed. There’s nothing else to do on it.`,
+          reply: `The practice record for ${reference} shows a confirmed booking.`,
           action: "lookup_customer",
           tool_result: { status: "found", reference, appointment: "confirmed" },
           intent: "customer_lookup",
@@ -738,7 +693,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       session.step = "lookup_reference";
       session.details = {};
       result = awaitingDemoResult(
-        "What’s your reference number? You can try APT-4821 in this demo.",
+        "What’s your reference number? You can try APT-4821.",
         "lookup_customer",
         "customer_lookup",
         "Collecting a booking or ticket reference."
@@ -755,7 +710,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       };
     } else if (intent === "language") {
       result = {
-        reply: "This demo uses your browser’s speech and voice settings. The languages and voices you can use depend on your device.",
+        reply: "Voice input and replies use your browser’s settings. The languages and voices you can use depend on your device.",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "voice_configuration" },
         intent: "language_enquiry",
@@ -765,17 +720,17 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       };
     } else if (intent === "security") {
       result = {
-        reply: "This demo uses sample records and doesn’t store audio. Your browser’s speech service may process what you say.",
+        reply: "This browser session uses practice records. CallFlow doesn’t store audio. Your browser’s speech service may process it.",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "security_controls" },
         intent: "security_enquiry",
         outcome: "Resolved",
         status: "completed",
-        summary: "Explained sandbox privacy and production security controls.",
+        summary: "Explained how voice and session data are handled.",
       };
     } else if (intent === "capabilities") {
       result = {
-        reply: "I can find a demo booking, book a consultation, open a support ticket, or prepare a handoff. Which one would you like to try?",
+        reply: "I can look up a reference, book a consultation, open a support ticket, or prepare a handoff. Which one would you like to try?",
         action: "knowledge_lookup",
         tool_result: { status: "answered", source: "capability_catalog" },
         intent: "capability_enquiry",
@@ -791,7 +746,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
         intent: "general_enquiry",
         outcome: "In progress",
         status: "active",
-        summary: "Waiting for a supported demo scenario.",
+        summary: "Waiting for a request.",
       };
     }
 
@@ -826,7 +781,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       }
       return simulateDemoTurn(request);
     }
-    throw new Error("This route is not available in demo mode.");
+    throw new Error("This action is unavailable.");
   }
 
   async function fetchJson(url, options = {}) {
@@ -1053,9 +1008,9 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
 
     const successful = [metricsResult, callsResult].filter((result) => result.status === "fulfilled").length;
     if (successful === 2) {
-      setConnection("online", IS_DEMO ? "Sandbox ready" : "API connected");
+      setConnection("online", IS_DEMO ? "Browser session" : "API connected");
       setText(elements.lastSynced, timeFormatter.format(new Date()));
-      if (!quiet) showToast(IS_DEMO ? "Synthetic demo data refreshed." : "Dashboard is up to date.");
+      if (!quiet) showToast("Activity is up to date.");
     } else if (successful === 1) {
       setConnection("connecting", "Partial data");
       setText(elements.lastSynced, timeFormatter.format(new Date()));
@@ -1095,7 +1050,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     return wrapper;
   }
 
-  function renderSessionResult({ state: resultState, status, title, summary, details = [] }) {
+  function renderSessionResult({ state: resultState, status, title, summary, details = [], reference = "" }) {
     elements.turnMetadata.dataset.result = resultState;
     setText(elements.resultStatus, status);
     elements.resultStatus.hidden = !status;
@@ -1108,6 +1063,8 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
       return row;
     }));
     elements.resultDetails.hidden = rows.length === 0;
+    elements.copyReference.hidden = !reference;
+    elements.copyReference.value = reference;
   }
 
   function renderTurnMetadata(payload = {}) {
@@ -1142,7 +1099,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     const bookingRef = tool.appointment_id || booking.booking_ref;
     if (bookingRef && tool.success !== false) {
       renderSessionResult({ state: "complete", status: "Confirmed", title: "Consultation booked",
-        summary: "Max recorded the selected time in this demo.",
+        summary: "Max recorded the selected time.", reference: bookingRef,
         details: [["Reference", bookingRef], ["Slot", tool.slot || booking.display || booking.start_at],
           ["Topic", tool.topic || booking.service]] });
       return;
@@ -1151,7 +1108,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     const ticketRef = tool.ticket_id || ticket.ticket_ref;
     if (ticketRef && tool.success !== false) {
       renderSessionResult({ state: "complete", status: "Open", title: `Ticket ${ticketRef} opened`,
-        summary: tool.issue || ticket.summary || "Support ticket created.",
+        summary: tool.issue || ticket.summary || "Support ticket created.", reference: ticketRef,
         details: [["Priority", readableLabel(tool.priority || ticket.priority, "")],
           ["Status", "Open"], ["Notes added", tool.note_count]] });
       return;
@@ -1159,7 +1116,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
 
     if (tool.reference && tool.status === "found") {
       renderSessionResult({ state: "complete", status: "Found", title: "Reference found",
-        summary: payload.summary || "Max found the requested demo record.",
+        summary: payload.summary || "Max found that reference.",
         details: [["Reference", tool.reference], ["Booking", readableLabel(tool.appointment, "")]] });
       return;
     }
@@ -1389,6 +1346,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     elements.voiceButton.disabled = isSending || !state.recognition;
     elements.composerMic.disabled = isSending || !state.recognition;
     elements.resetConversation.disabled = isSending;
+    elements.copyConversation.disabled = isSending || !state.sessionId;
     document.querySelectorAll("[data-scenario]").forEach((button) => { button.disabled = isSending; });
     elements.sendButton.querySelector("span").textContent = isSending ? "Sending" : "Send";
     if (isSending) {
@@ -1462,6 +1420,7 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     clearElement(elements.transcript);
     appendMessage("agent", "Hi, I’m Max. What can I help you with?");
     state.sessionId = "";
+    elements.copyConversation.disabled = true;
     state.intent = "";
     state.pendingMessage = "";
     state.handoffContext = [];
@@ -1477,7 +1436,39 @@ tool_result: { status: "confirmed", appointment_id: appointmentId, slot: `${book
     if (notify) showToast("Conversation reset.");
   }
 
+  async function copyConversation() {
+    const turns = elements.transcript.querySelectorAll(".message:not(.typing-message):not(.error-message)");
+    const transcript = Array.from(turns, (turn) => {
+      const author = turn.querySelector(".message-author").textContent;
+      const message = turn.querySelector(".message-bubble").textContent;
+      return author + ": " + message;
+    }).join("\n\n");
+
+    await copyToClipboard(transcript, "Conversation copied.");
+  }
+
+  async function copyToClipboard(text, successMessage) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successMessage);
+    } catch {
+      showToast("Clipboard access is unavailable. Select the text to copy it.", "error");
+    }
+  }
+
   function initializeSimulator() {
+    elements.copyReference.addEventListener("click", () => {
+      if (elements.copyReference.value) copyToClipboard(elements.copyReference.value, "Reference copied.");
+    });
+    elements.copyConversation.addEventListener("click", copyConversation);
+    document.addEventListener("click", (event) => {
+      if (!elements.conversationOptions.contains(event.target)) elements.conversationOptions.open = false;
+    });
+    elements.conversationOptions.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !elements.conversationOptions.open) return;
+      elements.conversationOptions.open = false;
+      elements.conversationOptions.querySelector("summary").focus();
+    });
     elements.form.addEventListener("submit", submitSimulation);
     elements.resetConversation.addEventListener("click", () => resetConversation());
     elements.typeInstead.addEventListener("click", (event) => {

@@ -7,13 +7,13 @@
       name="description"
       content="Talk to Max in your browser. Try booking a consultation, getting help, or requesting a human handoff."
     />
-    <meta name="theme-color" content="#f7f6f0" />
+    <meta name="theme-color" content="#181310" />
     <title>CallFlow | Talk to Max</title>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/studio.css" />
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to the demo</a>
+    <a class="skip-link" href="#main-content">Skip to conversation</a>
 
     <header class="studio-header">
       <div class="studio-header-inner">
@@ -22,7 +22,7 @@
           <span>CallFlow</span>
         </a>
         <nav class="studio-nav" aria-label="Primary navigation">
-          <a href="#simulator">Try the demo</a>
+          <a href="#simulator">Conversation</a>
           <a href="#operations">Activity</a>
         </nav>
       </div>
@@ -32,7 +32,7 @@
       <section id="simulator" class="voice-studio" aria-labelledby="simulator-title">
         <div class="studio-hero" id="overview">
           <div class="studio-intro">
-            <p class="studio-kicker">Voice demo</p>
+            <p class="studio-kicker">Voice assistant</p>
             <h1 id="simulator-title">Talk to <em>Max</em></h1>
             <p>Book a consultation, get help with a login issue, or ask for a human. Use your mic or type below.</p>
             <div class="studio-actions">
@@ -44,26 +44,44 @@
               </button>
               <a id="typeInstead" class="studio-type-link" href="#messageInput">Type instead</a>
             </div>
-            <p class="studio-demo-note">Demo only. No phone call is placed.</p>
+            <p class="studio-call-note">Runs in your browser. No phone call is placed.</p>
+          </div>
+          <section id="agentSignal" class="agent-signal" data-state="ready" aria-label="Voice status">
+            <div class="signal-header">
+              <span class="signal-name">Max</span>
+              <span class="signal-mode">Voice assistant</span>
+            </div>
+            <div class="signal-wave" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <span id="voiceStatus" class="voice-status" data-state="ready" role="status">Ready</span>
+          </section>
+        </div>
+
+        <div class="studio-scenarios" aria-labelledby="scenario-title">
+          <h2 id="scenario-title">Try a request</h2>
+          <div class="scenario-options">
+            <button type="button" class="scenario-option" data-scenario="appointment" data-prompt="I’d like to book a consultation for tomorrow afternoon.">Book a consultation</button>
+            <button type="button" class="scenario-option" data-scenario="support" data-prompt="I can’t log in to my dashboard. Can you open a support ticket?">Get login help</button>
+            <button type="button" class="scenario-option" data-scenario="handoff" data-prompt="I can’t access the billing dashboard. Can I speak to a human agent?">Ask for a human</button>
           </div>
         </div>
 
         <div class="studio-workspace">
           <section class="studio-conversation" aria-labelledby="conversation-title">
             <div class="studio-panel-header">
-              <div class="studio-agent">
-                <div id="agentSignal" class="agent-signal" data-state="ready">
-                  <div class="signal-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-                </div>
-                <div><h2 id="conversation-title">Max</h2><span id="voiceStatus" class="voice-status" data-state="ready" role="status">Ready</span></div>
-              </div>
+              <h2 id="conversation-title">Conversation</h2>
               <div class="studio-chat-actions">
-                <button id="voiceOutputToggle" class="studio-quiet-button" type="button" aria-pressed="true" title="Turn spoken replies off">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9v6h4l5 4V5L8 9H4Zm11.5-.5a1 1 0 0 1 1.4.1 5 5 0 0 1 0 6.8 1 1 0 1 1-1.5-1.3 3 3 0 0 0 0-4.2 1 1 0 0 1 .1-1.4Zm3-3a1 1 0 0 1 1.4.1 9 9 0 0 1 0 12.8 1 1 0 1 1-1.4-1.4 7 7 0 0 0 0-10 1 1 0 0 1 0-1.5Z" />
-                  </svg>
-                  <span id="voiceOutputLabel">Sound on</span>
-                </button>
+                <details id="conversationOptions" class="studio-options">
+                  <summary class="studio-quiet-button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+                    Options
+                  </summary>
+                  <div class="studio-options-panel">
+                    <button id="voiceOutputToggle" type="button" aria-pressed="true"><span id="voiceOutputLabel">Sound on</span></button>
+                    <button id="copyConversation" type="button" disabled>Copy conversation</button>
+                  </div>
+                </details>
                 <button id="resetConversation" class="studio-quiet-button" type="button">Start over</button>
               </div>
             </div>
@@ -93,15 +111,6 @@
                 <p>CallFlow receives the transcript only and does not store audio. Your browser’s speech service may process your audio.</p>
               </details>
             </form>
-
-            <div class="studio-scenarios" aria-labelledby="scenario-title">
-              <h3 id="scenario-title">Try an example</h3>
-              <div class="scenario-options">
-                <button type="button" class="scenario-option" data-scenario="appointment" data-prompt="I’d like to book a consultation for tomorrow afternoon.">Book a consultation</button>
-                <button type="button" class="scenario-option" data-scenario="support" data-prompt="I can’t log in to my dashboard. Can you open a support ticket?">Get login help</button>
-                <button type="button" class="scenario-option" data-scenario="handoff" data-prompt="I can’t access the billing dashboard. Can I speak to a human agent?">Ask for a human</button>
-              </div>
-            </div>
           </section>
 
           <aside id="turnMetadata" class="studio-result" data-result="idle" aria-labelledby="result-heading" aria-live="polite" aria-atomic="true">
@@ -113,6 +122,7 @@
               <h3 id="resultTitle">Your result will appear here</h3>
               <p id="resultSummary">See your booking reference, ticket details, or handoff summary here.</p>
               <dl id="resultDetails" class="result-details" hidden></dl>
+              <button id="copyReference" class="studio-quiet-button result-copy" type="button" hidden>Copy reference</button>
             </div>
           </aside>
         </div>

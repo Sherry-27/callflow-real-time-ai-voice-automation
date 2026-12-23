@@ -90,7 +90,7 @@ assert.equal(handoff.tool_result.fallback, "callback_ticket");
 const lookupOne = turn("lookup-test", "Can you check my booking status?");
 assert.match(lookupOne.reply, /reference number/i);
 const lookupTwo = turn("lookup-test", "APT-4821");
-assert.match(lookupTwo.reply, /sample record for APT-4821/i);
+assert.match(lookupTwo.reply, /practice record for APT-4821/i);
 
 const integration = turn("integration-test", "How does the n8n webhook integration work?");
 assert.equal(integration.intent, "integration_enquiry");
